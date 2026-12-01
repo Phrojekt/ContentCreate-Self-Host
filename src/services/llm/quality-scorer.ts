@@ -2,6 +2,7 @@ import { QUALITY_MIN_SCORE } from "@/constants/quality";
 import { clarityIssues } from "./clarity-check";
 import { englishLeak, type LeakKind } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
+import { unsupportedYears, type YearContext } from "./year-check";
 import type { ContentTarget } from "./content-target";
 import type { LlmOutput } from "./llm-provider";
 import type { SlideContent } from "@/types";
@@ -23,6 +24,12 @@ export interface ScoreBreakdown {
    * frases telegráficas/soltas/de efeito perde até 10.
    */
   clarity: number;
+  /**
+   * 10 pts (R1 — anos sem lastro, DEC-032). PENALIDADE como `clarity`: entra no
+   * total como `yearGuard − 10`; um ano que não está na matéria derruba a nota
+   * abaixo do piso (teto 85) para o loop regenerar com o feedback.
+   */
+  yearGuard: number;
 }
 
 export interface ScoreResult {
@@ -158,6 +165,8 @@ export function scoreOutput(
   target: ContentTarget,
   handle: string,
   sourceText?: string,
+  /** Referência temporal para o guarda de anos (hoje e data da notícia). */
+  yearContext?: YearContext,
 ): ScoreResult {
   const violations: string[] = [];
   const slides = output.slides ?? [];
@@ -364,6 +373,21 @@ export function scoreOutput(
   }
   clarity = Math.max(0, Math.round(clarity));
 
+  // ─── 12. Anos sem lastro (R1, DEC-032) — só com texto-fonte ────────────────
+  let yearGuard = 10;
+  if (sourceText) {
+    const postText = textUnits.map((u) => u.text).join("\n");
+    const bad = unsupportedYears(postText, sourceText, yearContext);
+    if (bad.length > 0) {
+      yearGuard = 0;
+      hardCap = Math.min(hardCap, 85);
+      const hoje = (yearContext?.today ?? new Date()).getFullYear();
+      violations.push(
+        `Ano ${bad.join(", ")} não aparece na matéria (R1) — hoje é ${hoje}; não suponha o ano e use só anos que estão no texto-fonte`,
+      );
+    }
+  }
+
   const rawTotal =
     slideCount +
     leadQuality +
@@ -375,7 +399,8 @@ export function scoreOutput(
     language +
     originality +
     archetypeVariety +
-    (clarity - 10);
+    (clarity - 10) +
+    (yearGuard - 10);
   const total = Math.min(100, hardCap, rawTotal);
 
   return {
@@ -393,6 +418,7 @@ export function scoreOutput(
       originality,
       archetypeVariety,
       clarity,
+      yearGuard,
     },
     violations,
   };

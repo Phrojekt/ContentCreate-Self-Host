@@ -403,3 +403,36 @@ describe("buildPrompt — R6 clareza didática", () => {
     expect(prompt).toContain("3 a 8 palavras: uma AFIRMAÇÃO curta");
   });
 });
+
+describe("buildPrompt — contexto temporal e R7 (DEC-032)", () => {
+  const item = {
+    title: "Título",
+    url: "https://exemplo.com/a",
+    source: "Portal",
+    summary: "Resumo da notícia com fatos suficientes para o teste.",
+    publishedAt: new Date("2026-12-01T10:00:00Z"),
+  } as unknown as Parameters<typeof buildPrompt>[0];
+
+  it("informa a data de hoje e a da notícia para o modelo não achar que ainda é 2024", () => {
+    const prompt = buildPrompt(
+      item,
+      undefined,
+      new Date("2026-12-01T12:00:00Z"),
+    );
+    expect(prompt).toContain("CONTEXTO TEMPORAL");
+    expect(prompt).toContain("Hoje é 1 de dezembro de 2026");
+    expect(prompt).toContain("publicada em 1 de dezembro de 2026");
+    expect(prompt).toContain("nunca o ano do seu treinamento");
+  });
+
+  it("R7 manda citar só anos que estão no texto e usar 'hoje/nesta semana'", () => {
+    const prompt = buildPrompt(
+      item,
+      undefined,
+      new Date("2026-12-01T12:00:00Z"),
+    );
+    expect(prompt).toContain("R7. ANOS E DATAS");
+    expect(prompt).toContain('"este ano" é 2026');
+    expect(prompt).toContain("□ R7:");
+  });
+});

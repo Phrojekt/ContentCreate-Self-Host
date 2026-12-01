@@ -27,3 +27,19 @@ export function selectTopN(
     })
     .slice(0, topN);
 }
+
+/**
+ * `true` quando a própria página do artigo diz que ele é bem mais antigo que a
+ * janela de recência (DEC-032) — matéria republicada pelo feed com data nova.
+ * Tolerância de 2× a janela: datas de página costumam vir só com o dia, e
+ * portais atualizam o carimbo de matérias recentes. Sem `pageDate` → não é
+ * considerada antiga (não há prova).
+ */
+export function isStaleByPageDate(
+  item: NewsItem,
+  recencyHours: number,
+  now = new Date(),
+): boolean {
+  if (!item.pageDate) return false;
+  return item.pageDate.getTime() < now.getTime() - recencyHours * 2 * 3_600_000;
+}

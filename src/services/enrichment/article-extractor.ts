@@ -1,11 +1,22 @@
 import { logger } from "@/lib/logger";
-import { extractArticleBody, extractPageMeta } from "./article-body";
+import {
+  extractArticleBody,
+  extractPageMeta,
+  extractPublishedDate,
+} from "./article-body";
 
 /** Fronteira de I/O para ler o texto integral de um artigo (DEC-005). */
 export interface ArticleExtractor {
   readonly id: string;
   /** Busca e extrai o corpo do artigo; `null` se não conseguir (fail-safe). */
   extract(url: string): Promise<string | null>;
+  /**
+   * Corpo + data de publicação lida na página (DEC-032). Opcional: sem ele, o
+   * pipeline segue só com `extract` (sem o guarda de matéria antiga).
+   */
+  extractWithDate?(
+    url: string,
+  ): Promise<{ body: string | null; publishedAt: Date | null } | null>;
 }
 
 /** Página lida por completo (UI-33): corpo + título/imagem dos metadados. */
@@ -48,6 +59,17 @@ export class HttpArticleExtractor implements ArticleExtractor {
   async extract(url: string): Promise<string | null> {
     const html = await this.fetchHtml(url);
     return html === null ? null : extractArticleBody(html);
+  }
+
+  async extractWithDate(
+    url: string,
+  ): Promise<{ body: string | null; publishedAt: Date | null } | null> {
+    const html = await this.fetchHtml(url);
+    if (html === null) return null;
+    return {
+      body: extractArticleBody(html),
+      publishedAt: extractPublishedDate(html),
+    };
   }
 
   /** Corpo + título/imagem (gerar a partir de link — DEC-026). `null` se não leu. */

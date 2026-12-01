@@ -30,6 +30,12 @@ export interface NewsItem {
    */
   content?: string;
   /**
+   * Data de publicação lida na própria página do artigo (DEC-032) — pode
+   * divergir da data do feed quando o portal republica matéria antiga.
+   * Transiente (não persistida).
+   */
+  pageDate?: Date;
+  /**
    * Outras fontes que relataram a MESMA notícia nesta rodada, identificadas
    * pela dedup semântica (DEC-019 — `clusterByEmbedding`). Transiente (não
    * persistido, existe só durante o processamento da rodada). O prompt usa

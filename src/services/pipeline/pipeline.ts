@@ -22,7 +22,7 @@ import {
 import { deduplicate } from "@/services/processing/dedup";
 import { clusterByEmbedding } from "@/services/processing/semantic-dedup";
 import { filterByKeywords } from "@/services/processing/filter";
-import { selectTopN } from "@/services/processing/selector";
+import { isStaleByPageDate, selectTopN } from "@/services/processing/selector";
 import { saveDraft } from "@/services/storage/draft-store";
 import {
   filterAlreadyProcessed,
@@ -159,6 +159,7 @@ export async function runPipeline(
   const costs: CostBreakdown[] = [];
   let draftsCreated = 0;
   let skippedThinContent = 0;
+  let skippedStale = 0;
 
   for (const [i, item] of selected.entries()) {
     try {
@@ -168,6 +169,24 @@ export async function runPipeline(
         ? await enrichWithArticle(deps.extractor, item)
         : item;
       if (enriched.content) fullArticleSources.push(item.source);
+
+      // Matéria antiga republicada com data nova pelo feed: a própria página
+      // diz que é velha → descarta (decisão terminal, não volta nas rodadas).
+      if (isStaleByPageDate(enriched, projectConfig.selection.recencyHours)) {
+        skippedStale++;
+        processedItems.push(item);
+        logger.info(
+          {
+            index: i + 1,
+            total: selected.length,
+            title: item.title,
+            feedDate: item.publishedAt,
+            pageDate: enriched.pageDate,
+          },
+          "Item descartado: a página do artigo é bem mais antiga que a data do feed",
+        );
+        continue;
+      }
 
       // Gate anti-alucinação: texto magro mesmo após enriquecimento → descarta.
       if (!hasEnoughContent(enriched)) {
@@ -235,6 +254,7 @@ export async function runPipeline(
     {
       draftsCreated,
       skippedThinContent,
+      skippedStale,
       estimatedCostUsd,
       errors: errors.length,
     },

@@ -237,9 +237,20 @@ export function defaultBrandProfile(): BrandProfile {
   };
 }
 
+/** Data por extenso em PT-BR ("1 de dezembro de 2026"). */
+function longDate(d: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(d);
+}
+
 export function buildPrompt(
   item: NewsItem,
   profile: BrandProfile = defaultBrandProfile(),
+  /** "Hoje" — injetável para testes. */
+  now: Date = new Date(),
 ): string {
   const fullText = item.content ?? item.summary;
   const target = computeContentTarget(fullText.length);
@@ -275,6 +286,9 @@ Quando menciona algo técnico, você ancora em uma referência concreta — não
 ════════════════════════════════════════
 TAREFA: transforme a notícia em um carrossel ${networkLabel} com EXATAMENTE ${target.slideCount} slides de corpo (+ a capa no campo shortTitle).${contentWarning}
 ════════════════════════════════════════
+
+CONTEXTO TEMPORAL (leia antes de escrever):
+Hoje é ${longDate(now)}. Esta notícia foi publicada em ${longDate(item.publishedAt)} — é um fato RECENTE, de ${item.publishedAt.getFullYear()}. Você NÃO sabe que dia é hoje por conta própria: use a data acima, nunca o ano do seu treinamento.
 
 REGRAS NÃO-NEGOCIÁVEIS — valem para todos os campos:
 
@@ -330,6 +344,7 @@ R6. EXPLIQUE, NÃO ENUNCIE — escreva como um bom professor: simples, mas compl
     contam os pães na vitrine a cada hora. Com isso, o forno só assa uma nova fornada quando o
     estoque baixa — ou seja, sobra menos pão no fim do dia e o dono para de jogar dinheiro fora."
     Teste final: alguém de fora da área lê SÓ este slide e entende o que aconteceu e por que importa?
+R7. ANOS E DATAS — só escreva um ano (2023, 2024, 2025…) se ele aparecer LITERALMENTE no texto da notícia abaixo. Nunca suponha o ano atual: "este ano" é ${now.getFullYear()}, e o fato central desta notícia é de ${item.publishedAt.getFullYear()}. Para dizer que algo é novo, use "hoje", "nesta semana", "agora" — não um ano. Um ano antigo só entra quando a própria matéria o cita (ex.: "o processo começou em 2024").
 ${learnedGuidanceSection}
 ════ ARCO NARRATIVO — siga esta ordem ════
 ${buildNarrativeArc(target.slideCount, handle, niche)}
@@ -453,6 +468,7 @@ ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ Cada slide de contexto responde ao "e daí" (por que importa para quem decide)?
 □ R6: cada body tem frases completas, ligadas por conectivos, na ordem o quê → por quê/como → e daí? Nenhum fragmento telegráfico, frase de efeito vazia ou termo técnico sem explicação?
 □ R6: alguém de fora da área entende cada slide lido sozinho?
+□ R7: todo ano que escrevi está literalmente no texto da notícia? Não deixei nenhum ano "de cabeça" (2023, 2024…)?
 □ A capa passa no teste dos 3 segundos, sem clickbait vazio (a promessa é cumprida)?
 □ Há um framework reconhecível (PAS/BAB/AIDA), não fatos soltos?
 □ O fechamento tem UM CTA primário (salvar/enviar/comentar) + o "siga"?

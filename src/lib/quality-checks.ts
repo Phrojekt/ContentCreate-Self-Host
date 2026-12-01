@@ -31,6 +31,12 @@ const CRITERIA: { key: string; label: string; max: number; ok: string }[] = [
     ok: "arquétipos variados ao longo do carrossel",
   },
   {
+    key: "yearGuard",
+    label: "Datas e anos",
+    max: 10,
+    ok: "todo ano citado está na matéria",
+  },
+  {
     key: "clarity",
     label: "Clareza",
     max: 10,
@@ -72,6 +78,7 @@ const CRITERIA: { key: string; label: string; max: number; ok: string }[] = [
 const MATCH: Record<string, RegExp> = {
   language: /ingl[eê]s|idioma|english/i,
   clarity: /^Clareza/,
+  yearGuard: /^Ano/,
   originality: /c[oó]pia|literal|original/i,
   archetypeVariety: /arqu[eé]tipo/i,
   lastSlide: /[uú]ltimo slide|cta|pergunta/i,

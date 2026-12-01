@@ -63,6 +63,9 @@ export interface SelectedDraft {
   attempts: number | null;
 }
 
+/** Rascunhos por página na fila (evita a lista gigante e a rolagem infinita). */
+const QUEUE_PAGE_SIZE = 8;
+
 const TABS: { key: ReviewTab; label: string }[] = [
   { key: "pendentes", label: "Pendentes" },
   { key: "nota-baixa", label: "Nota baixa" },
@@ -170,11 +173,16 @@ export function ReviewWorkspace({
   const [showDetails, setShowDetails] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(selected?.id);
+  // Página da fila escolhida à mão. `null` = acompanha o rascunho selecionado
+  // (J/K, aprovar, descartar e o clique numa linha nunca deixam o item fora
+  // da página visível).
+  const [pageOverride, setPageOverride] = useState<number | null>(null);
 
   // Troca de rascunho → volta ao slide 1 (ajuste de estado durante o render,
   // padrão recomendado pelo React em vez de efeito).
   if (selected?.id !== selectedId) {
     setSelectedId(selected?.id);
+    setPageOverride(null);
     setSlide(1);
     setShowDetails(false);
     setError(null);
@@ -183,6 +191,14 @@ export function ReviewWorkspace({
   const index = items.findIndex((d) => d.id === selected?.id);
   const current = index >= 0 ? items[index] : undefined;
   const totalSlides = selected?.slides.length ?? 0;
+
+  const totalPages = Math.max(1, Math.ceil(items.length / QUEUE_PAGE_SIZE));
+  const page = Math.min(
+    pageOverride ?? (index >= 0 ? Math.floor(index / QUEUE_PAGE_SIZE) : 0),
+    totalPages - 1,
+  );
+  const pageStart = page * QUEUE_PAGE_SIZE;
+  const pageItems = items.slice(pageStart, pageStart + QUEUE_PAGE_SIZE);
 
   const go = useCallback(
     (id: string | undefined, refresh = false) => {
@@ -427,7 +443,44 @@ export function ReviewWorkspace({
             aria-label="Fila de rascunhos"
             className="hidden min-w-0 flex-col gap-1.5 md:row-span-2 md:flex xl:row-span-1"
           >
-            {items.map((d) => {
+            {totalPages > 1 && (
+              <nav
+                aria-label="Paginação da fila"
+                className="mb-1 flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-2 py-1.5"
+              >
+                <button
+                  type="button"
+                  aria-label="Página anterior"
+                  disabled={page <= 0}
+                  onClick={() => setPageOverride(page - 1)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 hover:bg-chip disabled:opacity-35"
+                >
+                  <IconChevronLeft size={16} />
+                </button>
+                <span
+                  className="text-center text-xs text-muted tabular-nums"
+                  aria-live="polite"
+                >
+                  <strong className="font-semibold text-ink">
+                    {pageStart + 1}–{pageStart + pageItems.length}
+                  </strong>{" "}
+                  de {items.length}
+                  <span className="block font-mono text-[11px]">
+                    página {page + 1}/{totalPages}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Próxima página"
+                  disabled={page >= totalPages - 1}
+                  onClick={() => setPageOverride(page + 1)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 hover:bg-chip disabled:opacity-35"
+                >
+                  <IconChevronRight size={16} />
+                </button>
+              </nav>
+            )}
+            {pageItems.map((d) => {
               const on = d.id === current?.id;
               return (
                 <Link

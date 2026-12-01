@@ -100,6 +100,9 @@ export class AgenticRagProvider implements LlmProvider {
     const sourceText = item.content ?? item.summary;
     const target = computeContentTarget(sourceText.length);
     const handle = this.handle;
+    // Referência temporal (DEC-032): hoje e a data da notícia — anos fora disso
+    // e fora do texto-fonte são reprovados pelo verificador.
+    const yearContext = { today: new Date(), publishedAt: item.publishedAt };
     const queryText = `${item.title}\n${sourceText.slice(0, 500)}`;
 
     const trace: AttemptTrace[] = [];
@@ -120,7 +123,7 @@ export class AgenticRagProvider implements LlmProvider {
         ? { ...item, learnedGuidance: guidance }
         : item;
       let output = await this.inner.summarize(enrichedItem);
-      let score = scoreOutput(output, target, handle, sourceText);
+      let score = scoreOutput(output, target, handle, sourceText, yearContext);
 
       // R0 (DEC-031): inglês vazando → traduz só os campos afetados com o
       // mesmo modelo, em vez de gastar uma geração inteira (que repete o erro
@@ -133,7 +136,7 @@ export class AgenticRagProvider implements LlmProvider {
             "Agentic RAG: inglês traduzido pelo reparo de idioma",
           );
           output = fixed.output;
-          score = scoreOutput(output, target, handle, sourceText);
+          score = scoreOutput(output, target, handle, sourceText, yearContext);
         }
       }
 
