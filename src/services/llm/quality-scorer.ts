@@ -1,6 +1,6 @@
 import { QUALITY_MIN_SCORE } from "@/constants/quality";
 import { clarityIssues } from "./clarity-check";
-import { looksLikeEnglish } from "./language-check";
+import { englishLeak, type LeakKind } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
 import type { ContentTarget } from "./content-target";
 import type { LlmOutput } from "./llm-provider";
@@ -95,28 +95,39 @@ function normalizeForBanCheck(text: string): string {
  */
 function collectTextUnits(
   output: LlmOutput,
-): { label: string; text: string }[] {
-  const units: { label: string; text: string }[] = [];
+): { label: string; text: string; kind: LeakKind }[] {
+  const units: { label: string; text: string; kind: LeakKind }[] = [];
   if (output.shortTitle?.trim()) {
-    units.push({ label: "shortTitle", text: output.shortTitle });
+    units.push({ label: "shortTitle", text: output.shortTitle, kind: "short" });
   }
   if (output.caption?.trim()) {
-    units.push({ label: "caption", text: output.caption });
+    units.push({ label: "caption", text: output.caption, kind: "text" });
   }
   (output.slides ?? []).forEach((s, i) => {
-    const text = [
-      s.lead,
+    const label = `slide ${i + 1}`;
+    // Gancho e rótulos são curtos: 1 marcador de inglês já é vazamento.
+    const short = [s.lead, s.eyebrow, s.stat?.label].filter(Boolean).join(" ");
+    if (short.trim()) {
+      units.push({ label: `${label} (gancho)`, text: short, kind: "short" });
+    }
+    // A citação é avaliada SOZINHA: dentro do slide ela se diluía e escapava.
+    if (s.quote?.text?.trim()) {
+      units.push({
+        label: `${label} (citação)`,
+        text: s.quote.text,
+        kind: "quote",
+      });
+    }
+    const body = [
       s.body,
-      s.eyebrow,
-      s.stat?.label,
       s.stat?.supporting,
       s.comparison?.leftDetail,
       s.comparison?.rightDetail,
-      s.quote?.text,
+      s.quote?.role,
     ]
       .filter(Boolean)
       .join(" ");
-    if (text.trim()) units.push({ label: `slide ${i + 1}`, text });
+    if (body.trim()) units.push({ label, text: body, kind: "text" });
   });
   return units;
 }
@@ -261,12 +272,19 @@ export function scoreOutput(
   // ─── 8. Idioma PT-BR (20 pts, R0) — gate rígido ───────────────────────────
   // Não é ponto que outra dimensão compensa: inglês vazando é reprovação, ponto.
   let language = 20;
-  const englishUnits = textUnits.filter((u) => looksLikeEnglish(u.text));
+  const englishUnits = textUnits
+    .map((u) => ({ u, leak: englishLeak(u.text, u.kind) }))
+    .filter((x) => x.leak.leaked);
   if (englishUnits.length > 0) {
     language = 0;
     hardCap = Math.min(hardCap, 40);
     violations.push(
-      `R0 violado: conteúdo em inglês detectado em ${englishUnits.map((u) => u.label).join(", ")} — marcadores fortes de inglês encontrados`,
+      `R0 violado: conteúdo em inglês detectado em ${englishUnits
+        .map(
+          ({ u, leak }) =>
+            `${u.label}${leak.evidence.length ? ` ("${leak.evidence.slice(0, 3).join('", "')}")` : ""}`,
+        )
+        .join(", ")} — traduza para português do Brasil`,
     );
   }
 

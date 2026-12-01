@@ -267,3 +267,31 @@ describe("scoreOutput", () => {
     });
   });
 });
+
+describe("scoreOutput — idioma por campo (DEC-031)", () => {
+  it("palavra de manchete em inglês no título reprova R0 e cita a palavra", () => {
+    const o = perfectOutput();
+    o.shortTitle = "OpenAI countersues Apple por segredos comerciais";
+    const r = scoreOutput(o, MEDIUM_TARGET, HANDLE);
+    expect(r.breakdown.language).toBe(0);
+    expect(r.total).toBeLessThanOrEqual(40);
+    expect(r.violations.join(" ")).toContain('shortTitle ("countersues")');
+  });
+
+  it("citação em inglês é pega mesmo dentro de um slide longo em português", () => {
+    const o = perfectOutput();
+    o.slides![1] = {
+      slideType: "quote",
+      lead: "O que disseram",
+      body: "A empresa descreveu o caso com uma imagem forte em sua ação judicial contra a rival e pediu indenização por danos à sua reputação no mercado de tecnologia.",
+      quote: {
+        text: "Apple set quite a trap for employees. They thought they would work in Cupertino.",
+        author: "OpenAI",
+        role: "em sua ação judicial",
+      },
+    };
+    const r = scoreOutput(o, MEDIUM_TARGET, HANDLE);
+    expect(r.breakdown.language).toBe(0);
+    expect(r.violations.join(" ")).toContain("citação");
+  });
+});

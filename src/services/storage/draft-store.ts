@@ -352,3 +352,30 @@ export async function updateDraftContent(
   });
   return res.count > 0;
 }
+
+/**
+ * Regrava a nota do verificador (UI-21) de um rascunho — usado quando o texto
+ * é corrigido depois da geração (ex.: reparo de idioma, DEC-031) e a nota
+ * antiga deixou de descrever o conteúdo.
+ */
+export async function updateDraftQuality(
+  id: string,
+  quality: {
+    total: number;
+    breakdown: Record<string, number>;
+    violations: string[];
+    attempts: number;
+  },
+): Promise<void> {
+  await prisma.draft.update({
+    where: { id },
+    data: {
+      qualityScore: Math.round(quality.total),
+      qualityReport: JSON.stringify({
+        breakdown: quality.breakdown,
+        violations: quality.violations,
+        attempts: quality.attempts,
+      }),
+    },
+  });
+}

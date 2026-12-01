@@ -286,6 +286,16 @@ R0. IDIOMA PT-BR — Todo o conteúdo gerado (shortTitle, eyebrow, lead, body, c
     numa mesma frase; nunca deixe termos técnicos em inglês sem tradução ou contextualização
     (ex.: "fine-tuning" → "ajuste fino (fine-tuning)"). Exceção: nomes próprios, marcas e siglas
     consagradas (GPT, API, LLM, BI, AWS) permanecem como estão.
+    ATENÇÃO — os dois deslizes mais comuns, ambos reprovados pelo verificador:
+    (a) TÍTULO COPIADO DA FONTE: a manchete original em inglês traz verbos ("sues", "launches",
+        "unveils", "raises", "countersues") e substantivos ("lawsuit", "employees") que NÃO podem
+        sobrar no shortTitle, no gancho nem na legenda — reescreva a manchete inteira em português
+        (verbo em português: processa, lança, apresenta, capta, rebate na Justiça).
+    (b) CITAÇÃO EM INGLÊS: a fala entre aspas é TRADUZIDA por inteiro para o português, sem
+        nenhuma palavra em inglês dentro de "quote.text". Se você não conseguir traduzir a fala
+        com fidelidade, NÃO use slideType "quote": conte o que a pessoa disse em prosa própria
+        (slide de contexto), atribuindo a ela.
+    Nome de lugar sai em português (California → Califórnia) e a sigla é "IA", nunca "AI".
 R1. ZERO INVENÇÃO — todo número, percentagem, nome de empresa ou resultado deve aparecer LITERALMENTE no texto abaixo. Se não está no texto, não escreva. Sem dado no texto = sem número no slide.
 R2. REESCRITA EDITORIAL, NÃO PARÁFRASE — o objetivo NÃO é "dizer a mesma coisa com outras palavras
     parecidas": é EXPLICAR o fato como um professor explicaria para alguém curioso, com foco didático.
@@ -427,6 +437,7 @@ ${sourceText}
 ${corroboratingSourcesSection}
 ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ R0: Todo o texto está em Português Brasileiro — incluindo "quote.text" e qualquer trecho vindo de fontes correlatas em inglês? Nenhuma palavra em inglês sobrou sem tradução?
+□ R0: Reli o shortTitle e cada gancho procurando verbos ou substantivos em inglês copiados da manchete da fonte? A citação está 100% em português?
 □ Tenho EXATAMENTE ${target.slideCount} slides?
 □ Cada body tem PELO MENOS ${target.minWordsPerSlide} palavras? (R4)
 □ Nenhum lead copia o nome do slot, o shortTitle ou os exemplos de estilo? (R3)

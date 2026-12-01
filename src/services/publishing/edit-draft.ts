@@ -5,6 +5,7 @@ import { CAROUSEL_MAX_SLIDES, TEMPLATE_STYLE_IDS } from "@/constants/rendering";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { parseSlideContentArray } from "@/lib/slide-content";
+import { languageWarnings } from "@/services/llm/language-repair";
 import { sanitizeLlmOutput } from "@/services/llm/sanitize";
 import {
   getDraftDetail,
@@ -202,6 +203,8 @@ export async function editDraft(
     );
   }
   const { slides, warnings } = normalizeArchetypes(sanitized);
+  // R0: o humano pode salvar mesmo assim, mas é avisado de onde ainda há inglês.
+  warnings.push(...languageWarnings({ ...clean, slides }));
 
   const saved = await updateDraftContent(
     id,

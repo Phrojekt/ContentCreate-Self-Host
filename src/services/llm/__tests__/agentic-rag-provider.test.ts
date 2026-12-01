@@ -209,3 +209,40 @@ describe("AgenticRagProvider", () => {
     );
   });
 });
+
+describe("AgenticRagProvider — reparo de idioma (DEC-031)", () => {
+  it("traduz o inglês detectado com o próprio modelo e aprova sem gerar de novo", async () => {
+    const leaky = goodOutput();
+    leaky.shortTitle = "OpenAI countersues Apple por segredos comerciais";
+    const completeJson = vi.fn(async () =>
+      JSON.stringify({
+        title: "OpenAI rebate a Apple na Justiça por segredos",
+      }),
+    );
+    const inner = Object.assign(fakeInner([leaky]), { completeJson });
+
+    const out = await new AgenticRagProvider(inner, {
+      maxAttempts: 3,
+    }).summarize(newsItem());
+
+    expect(inner.summarize).toHaveBeenCalledTimes(1);
+    expect(completeJson).toHaveBeenCalledTimes(1);
+    expect(out.shortTitle).toBe(
+      "OpenAI rebate a Apple na Justiça por segredos",
+    );
+    expect(out.quality!.total).toBeGreaterThanOrEqual(QUALITY_MIN_SCORE);
+  });
+
+  it("sem como reparar (provedor sem completeJson), segue o fluxo normal de novas tentativas", async () => {
+    const leaky = goodOutput();
+    leaky.shortTitle = "OpenAI countersues Apple por segredos comerciais";
+    const inner = fakeInner([leaky, goodOutput()]);
+
+    const out = await new AgenticRagProvider(inner, {
+      maxAttempts: 3,
+    }).summarize(newsItem());
+
+    expect(inner.summarize).toHaveBeenCalledTimes(2);
+    expect(out.shortTitle).toBe(goodOutput().shortTitle);
+  });
+});

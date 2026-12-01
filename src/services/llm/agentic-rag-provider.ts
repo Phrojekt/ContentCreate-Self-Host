@@ -11,6 +11,7 @@ import { classifyCategory, type CategoriesConfig } from "@/lib/categories";
 import type { NewsItem } from "@/types";
 import { computeContentTarget } from "./content-target";
 import type { LlmOutput, LlmProvider } from "./llm-provider";
+import { canComplete, repairLanguage } from "./language-repair";
 import { scoreOutput, type ScoreResult } from "./quality-scorer";
 
 export interface AgenticRagDeps {
@@ -118,8 +119,23 @@ export class AgenticRagProvider implements LlmProvider {
       const enrichedItem: NewsItem = guidance.length
         ? { ...item, learnedGuidance: guidance }
         : item;
-      const output = await this.inner.summarize(enrichedItem);
-      const score = scoreOutput(output, target, handle, sourceText);
+      let output = await this.inner.summarize(enrichedItem);
+      let score = scoreOutput(output, target, handle, sourceText);
+
+      // R0 (DEC-031): inglês vazando → traduz só os campos afetados com o
+      // mesmo modelo, em vez de gastar uma geração inteira (que repete o erro
+      // com frequência). Reavalia depois; falha do reparo é inofensiva.
+      if (score.breakdown.language === 0 && canComplete(this.inner)) {
+        const fixed = await repairLanguage(output, this.inner);
+        if (fixed.repaired.length > 0) {
+          logger.info(
+            { repaired: fixed.repaired, failed: fixed.failed },
+            "Agentic RAG: inglês traduzido pelo reparo de idioma",
+          );
+          output = fixed.output;
+          score = scoreOutput(output, target, handle, sourceText);
+        }
+      }
 
       trace.push({
         attempt,

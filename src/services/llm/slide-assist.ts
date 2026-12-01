@@ -5,7 +5,7 @@
 import { parseSlideContentArray } from "@/lib/slide-content";
 import type { SlideContent } from "@/types";
 
-import { looksLikeEnglish } from "./language-check";
+import { englishLeak } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
 import { sanitizeSlides } from "./sanitize";
 
@@ -138,8 +138,11 @@ export function parseSlideAssist(
     slide.slideType = "context";
   }
 
-  const allText = `${slide.lead} ${slide.body}`;
-  if (looksLikeEnglish(allText)) {
+  if (
+    englishLeak(slide.lead, "short").leaked ||
+    englishLeak(slide.body).leaked ||
+    (slide.quote ? englishLeak(slide.quote.text, "quote").leaked : false)
+  ) {
     throw new SlideAssistError(
       "A sugestão saiu em inglês (R0) — tente de novo.",
     );
