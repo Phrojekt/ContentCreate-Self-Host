@@ -15,7 +15,7 @@ import { DIMENSIONS } from "@/constants/rendering";
 import { AppError } from "@/lib/errors";
 import type { PostData, PostFormat, PostRenderer } from "@/types";
 
-export type ExportFormat = "svg" | "pdf" | "psd";
+export type ExportFormat = "png" | "svg" | "pdf" | "psd";
 
 export interface ExportedFile {
   filename: string;
@@ -24,6 +24,7 @@ export interface ExportedFile {
 }
 
 const CONTENT_TYPE: Record<ExportFormat, string> = {
+  png: "image/png",
   svg: "image/svg+xml",
   pdf: "application/pdf",
   psd: "image/vnd.adobe.photoshop",
@@ -136,6 +137,21 @@ async function buildPsdFile(
   return { filename: `${name}.psd`, buffer, contentType: CONTENT_TYPE.psd };
 }
 
+/** PNG final (o mesmo do agendador) — formato para postar. */
+async function buildPngFile(
+  data: PostData,
+  renderer: PostRenderer,
+  format: PostFormat,
+  name: string,
+): Promise<ExportedFile> {
+  const image = await renderer.render(data, { format });
+  return {
+    filename: `${name}.png`,
+    buffer: image.buffer,
+    contentType: CONTENT_TYPE.png,
+  };
+}
+
 async function buildSvgFile(
   data: PostData,
   renderer: PostRenderer,
@@ -190,18 +206,30 @@ export async function buildExport(
   format: ExportFormat,
   slides: PostData[],
   renderer: PostRenderer,
-  options: { format: PostFormat; baseName: string },
+  options: {
+    format: PostFormat;
+    baseName: string;
+    /** Sufixo depois do nome encurtado (ex.: "slide-3") — nunca é cortado. */
+    suffix?: string;
+  },
 ): Promise<ExportedFile> {
   if (slides.length === 0) {
     throw new AppError("Nada para exportar.", 400, "EXPORT_EMPTY");
   }
-  const baseName = slugify(options.baseName);
+  const baseName = options.suffix
+    ? `${slugify(options.baseName)}-${slugify(options.suffix)}`
+    : slugify(options.baseName);
 
   if (format === "pdf") {
     return buildPdfFile(slides, renderer, options.format, baseName);
   }
 
-  const build = format === "svg" ? buildSvgFile : buildPsdFile;
+  const build =
+    format === "png"
+      ? buildPngFile
+      : format === "svg"
+        ? buildSvgFile
+        : buildPsdFile;
   const files = await Promise.all(
     slides.map((slide, i) =>
       build(

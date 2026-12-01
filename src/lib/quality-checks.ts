@@ -31,6 +31,12 @@ const CRITERIA: { key: string; label: string; max: number; ok: string }[] = [
     ok: "arquétipos variados ao longo do carrossel",
   },
   {
+    key: "clarity",
+    label: "Clareza",
+    max: 10,
+    ok: "frases completas, ligadas por conectivos, que explicam o fato",
+  },
+  {
     key: "lastSlide",
     label: "Fechamento",
     max: 20,
@@ -65,13 +71,14 @@ const CRITERIA: { key: string; label: string; max: number; ok: string }[] = [
 /** Palavras que ligam uma violação a um critério (para a nota explicativa). */
 const MATCH: Record<string, RegExp> = {
   language: /ingl[eê]s|idioma|english/i,
+  clarity: /^Clareza/,
   originality: /c[oó]pia|literal|original/i,
   archetypeVariety: /arqu[eé]tipo/i,
   lastSlide: /[uú]ltimo slide|cta|pergunta/i,
-  bodyLength: /body|par[aá]grafo|curto|longo|caracteres/i,
-  leadQuality: /lead/i,
+  bodyLength: /^(?!Clareza).*(body|par[aá]grafo|curto|longo|caracteres)/i,
+  leadQuality: /^(?!Clareza).*lead/i,
   slideCount: /slides? \(|quantidade|n[uú]mero de slides/i,
-  caption: /caption|legenda|fonte/i,
+  caption: /^(?!Clareza).*(caption|legenda|fonte)/i,
 };
 
 export function qualityChecks(report: {

@@ -27,6 +27,14 @@ export function Dialog({
   footer: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // `onClose` costuma vir como função inline: se ela fosse dependência do
+  // efeito, cada re-render do conteúdo (clicar numa opção, digitar) rodaria o
+  // efeito de novo e o foco voltaria para o primeiro botão. Guardamos num ref
+  // para o efeito depender só de `open`.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
   const titleId = useId();
   const descId = useId();
 
@@ -48,7 +56,7 @@ export function Dialog({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -69,7 +77,7 @@ export function Dialog({
       document.removeEventListener("keydown", onKey, true);
       previous?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (

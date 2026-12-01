@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/storage/draft-store");
+// Configuração de fábrica — o teste não pode depender do que está salvo no banco.
+vi.mock("@/services/settings/settings-store", async () => {
+  const { resolveSettings } = await vi.importActual<
+    typeof import("@/lib/settings-schema")
+  >("@/lib/settings-schema");
+  return { getEffectiveSettings: async () => resolveSettings(null) };
+});
 vi.mock("@/services/publishing", async () => {
   const actual = await vi.importActual<
     typeof import("@/services/publishing/publish-draft")
@@ -23,7 +30,11 @@ import {
   getDraftDetail,
   type DraftDetail,
 } from "@/services/storage/draft-store";
+import { postLookOf, resolveSettings } from "@/lib/settings-schema";
 import type { PostData, PostImage, PostRenderer } from "@/types";
+
+/** Aparência padrão (sem banco nos testes → configuração de fábrica). */
+const look = postLookOf(resolveSettings(null));
 
 function detail(): DraftDetail {
   return {
@@ -80,7 +91,7 @@ describe("GET /api/drafts/[id]/preview", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
     const [data, opts] = vi.mocked(renderer.render).mock.calls[0]!;
-    expect(data).toEqual(buildDraftSlides(d)[1]);
+    expect(data).toEqual(buildDraftSlides(d, undefined, look)[1]);
     expect(data.variant).toBe("business");
     expect(opts).toEqual({ format: projectConfig.post.format });
   });
@@ -90,8 +101,26 @@ describe("GET /api/drafts/[id]/preview", () => {
     vi.mocked(getDraftDetail).mockResolvedValue(d);
     await previewGET(new Request("http://x/p"), ctx("d1"));
     expect(vi.mocked(renderer.render).mock.calls[0]![0]).toEqual(
-      buildDraftSlides(d)[0],
+      buildDraftSlides(d, undefined, look)[0],
     );
+  });
+
+  it("?style= mostra outro estilo sem salvar (seletor de estilo)", async () => {
+    const d = detail();
+    vi.mocked(getDraftDetail).mockResolvedValue(d);
+    await previewGET(new Request("http://x/p?style=editorial"), ctx("d1"));
+    expect(vi.mocked(renderer.render).mock.calls[0]![0].style).toBe(
+      "editorial",
+    );
+    expect(d.draft.templateStyle).toBeUndefined();
+  });
+
+  it("usa o estilo salvo no rascunho quando não há ?style=", async () => {
+    const d = { ...detail() };
+    d.draft = { ...d.draft, templateStyle: "minimal" };
+    vi.mocked(getDraftDetail).mockResolvedValue(d);
+    await previewGET(new Request("http://x/p"), ctx("d1"));
+    expect(vi.mocked(renderer.render).mock.calls[0]![0].style).toBe("minimal");
   });
 
   it("slide fora do intervalo → 400", async () => {

@@ -14,7 +14,11 @@ import {
   MAX_CATEGORY_RULES,
 } from "@/lib/categories";
 import { isPublicHttpUrl } from "@/lib/link-guard";
-import type { RenderTheme, TemplateVariant } from "@/types/post";
+import {
+  DEFAULT_TEMPLATE_STYLE,
+  TEMPLATE_STYLE_IDS,
+} from "@/constants/rendering";
+import type { RenderTheme, TemplateStyle, TemplateVariant } from "@/types/post";
 
 export const SOCIAL_NETWORKS = {
   instagram: "Instagram",
@@ -96,6 +100,11 @@ export const settingsSchema = z.object({
     grid: hex,
     title: hex,
     muted: hex,
+    // Tons claros (DEC-030). `.default` mantém válidos os registros salvos
+    // antes deles existirem (sem isso a seção inteira voltaria ao padrão).
+    paper: hex.default(projectConfig.theme.design.colors.paper),
+    ink: hex.default(projectConfig.theme.design.colors.ink),
+    inkMuted: hex.default(projectConfig.theme.design.colors.inkMuted),
   }),
   categories: z.object({
     fallback: z.object({ label: categoryLabel, accent: hex }),
@@ -136,6 +145,10 @@ export const settingsSchema = z.object({
     ),
     blocked: keywordList,
   }),
+  /** Estilo visual padrão dos posts (DEC-030); cada rascunho pode trocar. */
+  design: z.object({
+    style: z.enum(TEMPLATE_STYLE_IDS),
+  }),
   feeds: z
     .array(feedSchema)
     .max(60, "no máximo 60 feeds")
@@ -167,12 +180,16 @@ export function defaultSettings(): AppSettingsData {
       grid: c.grid,
       title: c.title,
       muted: c.muted,
+      paper: c.paper,
+      ink: c.ink,
+      inkMuted: c.inkMuted,
     },
     categories: defaultCategories(),
     keywords: {
       required: [...defaultKeywords.required],
       blocked: [...defaultKeywords.blocked],
     },
+    design: { style: DEFAULT_TEMPLATE_STYLE },
     feeds: defaultFeeds.map((f) => ({ ...f, enabled: true })),
   };
 }
@@ -215,6 +232,7 @@ export function resolveSettings(raw: unknown): AppSettingsData {
     "colors",
     "categories",
     "keywords",
+    "design",
     "feeds",
   ] as const) {
     if (!(key in obj)) continue;
@@ -246,6 +264,9 @@ export function themesFromSettings(
         muted: s.colors.muted,
         accent: cat.accent,
         overlay,
+        paper: s.colors.paper,
+        ink: s.colors.ink,
+        inkMuted: s.colors.inkMuted,
       },
     };
   }
@@ -274,4 +295,17 @@ export function activeFeeds(s: AppSettingsData) {
   return s.feeds
     .filter((f) => f.enabled)
     .map(({ id, url, sourceName }) => ({ id, url, sourceName }));
+}
+
+/**
+ * Aparência dos posts vinda da Marca (DEC-030): estilo padrão + @ do perfil
+ * (assinatura nos estilos que mostram autoria).
+ */
+export interface PostLook {
+  style: TemplateStyle;
+  handle: string;
+}
+
+export function postLookOf(s: AppSettingsData): PostLook {
+  return { style: s.design.style, handle: s.profile.handle };
 }

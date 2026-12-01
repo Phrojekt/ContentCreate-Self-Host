@@ -13,6 +13,7 @@ import {
 } from "@/lib/categories";
 
 import { ColorField } from "./color-field";
+import { BusyLabel } from "@/components/ui/busy-label";
 
 const card = "rounded-2xl border border-line bg-surface p-5 md:p-6";
 const input =
@@ -241,7 +242,11 @@ export function CategoriesEditor({
           onClick={() => void save()}
           className={btnPrimary}
         >
-          {busy ? "Salvando…" : "Salvar categorias"}
+          <BusyLabel
+            busy={busy}
+            label="Salvar categorias"
+            busyLabel="Salvando…"
+          />
         </button>
       </div>
 

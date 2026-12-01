@@ -43,7 +43,7 @@ describe("buildPrompt", () => {
     expect(prompt).toContain("Detalhe confirmando o mesmo lançamento.");
   });
 
-  it("inclui a seção de lições aprendidas logo após R0–R5 (DEC-020)", () => {
+  it("inclui a seção de lições aprendidas logo após R0–R6 (DEC-020)", () => {
     const prompt = buildPrompt(
       item({
         learnedGuidance: ["Evite abrir com 'Segundo especialistas'."],
@@ -372,5 +372,34 @@ describe("parseLlmJson", () => {
     expect(out.slides).toEqual([
       { lead: "", body: "Frase solta de um rascunho antigo." },
     ]);
+  });
+});
+
+describe("buildPrompt — R6 clareza didática", () => {
+  const item = {
+    id: "n1",
+    title: "Título",
+    url: "https://exemplo.com/a",
+    source: "Portal",
+    summary: "Resumo da notícia com fatos suficientes para o teste.",
+    publishedAt: new Date("2026-12-01T00:00:00Z"),
+  } as unknown as Parameters<typeof buildPrompt>[0];
+
+  it("exige explicar (o quê → por quê/como → e daí) com conectivos", () => {
+    const prompt = buildPrompt(item);
+    expect(prompt).toContain("R6. EXPLIQUE, NÃO ENUNCIE");
+    expect(prompt).toContain("O QUÊ (o fato, com quem fez) → POR QUÊ ou COMO");
+    expect(prompt).toContain(
+      "Três frases sem conectivo = ideias soltas = ERRADO",
+    );
+    expect(prompt).toContain("□ R6:");
+  });
+
+  it("não recomenda mais rótulos genéricos como gancho 'BOM'", () => {
+    const prompt = buildPrompt(item);
+    expect(prompt).not.toContain(
+      'BOM: "O problema real", "A raiz disso", "Na prática"',
+    );
+    expect(prompt).toContain("3 a 8 palavras: uma AFIRMAÇÃO curta");
   });
 });

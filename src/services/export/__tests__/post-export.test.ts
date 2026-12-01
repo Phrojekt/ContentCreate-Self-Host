@@ -103,6 +103,29 @@ describe("buildExport (integração)", () => {
     ]);
   }, 20_000);
 
+  it("PNG de um post único sai como uma imagem PNG", async () => {
+    const file = await buildExport("png", [cover], renderer, {
+      format: "square",
+      baseName: "Energia solar",
+    });
+    expect(file.filename).toBe("energia-solar.png");
+    expect(file.contentType).toBe("image/png");
+    expect(file.buffer.subarray(1, 4).toString("ascii")).toBe("PNG");
+  }, 20_000);
+
+  it("PNG de um carrossel sai como .zip com uma imagem por slide, na ordem", async () => {
+    const file = await buildExport("png", [cover, body], renderer, {
+      format: "square",
+      baseName: "Energia solar",
+    });
+    expect(file.filename).toBe("energia-solar-png.zip");
+    const names = Object.keys(unzipSync(new Uint8Array(file.buffer)));
+    expect(names).toEqual([
+      "energia-solar-slide-1.png",
+      "energia-solar-slide-2.png",
+    ]);
+  }, 30_000);
+
   it("rejeita exportar sem slides", async () => {
     await expect(
       buildExport("svg", [], renderer, { format: "square", baseName: "x" }),

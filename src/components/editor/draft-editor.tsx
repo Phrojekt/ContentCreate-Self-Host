@@ -4,10 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ExportDialog } from "@/components/export/export-dialog";
+import { BusyLabel } from "@/components/ui/busy-label";
+import { IconDownload } from "@/components/ui/icons";
 import { callApi } from "@/components/ui/client-api";
+import { StablePreview } from "@/components/ui/stable-preview";
+import { StylePicker } from "@/components/ui/style-picker";
 import { EDIT_LIMITS } from "@/constants/editor";
+import { TEMPLATE_STYLES } from "@/constants/rendering";
 import { SLIDE_TYPE_LABEL } from "@/constants/ui";
-import type { SlideContent, SlideType } from "@/types";
+import type { SlideContent, SlideType, TemplateStyle } from "@/types";
 
 const CAPTION_MAX = EDIT_LIMITS.caption;
 const HASHTAGS_MAX = EDIT_LIMITS.hashtags;
@@ -31,8 +37,9 @@ interface Content {
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
-type AssistKey = "shorter" | "direct" | "number" | "rewrite";
+type AssistKey = "explain" | "shorter" | "direct" | "number" | "rewrite";
 const ASSIST_OPTIONS: [AssistKey, string][] = [
+  ["explain", "Mais didático"],
   ["shorter", "Mais curto"],
   ["direct", "Mais direto"],
   ["number", "Virar um número"],
@@ -81,6 +88,8 @@ export function DraftEditor({
   accent,
   width,
   height,
+  initialStyle,
+  defaultStyle,
 }: {
   id: string;
   initial: Content;
@@ -92,9 +101,26 @@ export function DraftEditor({
   accent: string;
   width: number;
   height: number;
+  /** Estilo salvo no rascunho (null → padrão da Marca) — DEC-030. */
+  initialStyle: TemplateStyle | null;
+  defaultStyle: TemplateStyle;
 }) {
   const router = useRouter();
   const [content, setContent] = useState<Content>(initial);
+  /**
+   * Chave estável por slide. Com o índice como `key`, reordenar fazia os
+   * botões ↑/↓ "ficarem" na posição enquanto o slide ia embora — o foco e o
+   * próximo clique caíam em outro slide. Com chave estável, o cartão inteiro
+   * (e o botão focado) acompanha o slide.
+   */
+  const [slideKeys, setSlideKeys] = useState(() =>
+    initial.slides.map((_, i) => i),
+  );
+  const [style, setStyle] = useState<TemplateStyle>(
+    initialStyle ?? defaultStyle,
+  );
+  const [styleBusy, setStyleBusy] = useState<TemplateStyle | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   /** 0 = capa; i ≥ 1 = slides[i − 1]. */
   const [selected, setSelected] = useState(0);
   const [save, setSave] = useState<SaveState>("idle");
@@ -191,7 +217,14 @@ export function DraftEditor({
       slides.splice(to, 0, item!);
       return { ...c, slides };
     });
+    setSlideKeys((keys) => {
+      const next = [...keys];
+      const [k] = next.splice(index, 1);
+      next.splice(to, 0, k!);
+      return next;
+    });
     if (selected === index + 1) setSelected(to + 1);
+    else if (selected === to + 1) setSelected(index + 1);
   }
 
   function changeType(type: SlideType) {
@@ -240,6 +273,27 @@ export function DraftEditor({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao aprovar.");
       setApproving(false);
+    }
+  }
+
+  /** Troca o estilo visual (salva na hora; o padrão da Marca grava `null`). */
+  async function changeStyle(next: TemplateStyle) {
+    if (styleBusy) return;
+    setStyleBusy(next);
+    try {
+      await callApi(`/api/drafts/${id}`, {
+        method: "PATCH",
+        body: { templateStyle: next === defaultStyle ? null : next },
+      });
+      setStyle(next);
+      setError(null);
+      setPreviewVersion((v) => v + 1);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Falha ao trocar o estilo.",
+      );
+    } finally {
+      setStyleBusy(null);
     }
   }
 
@@ -295,7 +349,7 @@ export function DraftEditor({
 
   return (
     <main className="px-5 pt-5 pb-10 md:px-8 md:pt-7">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
+      <header className="mb-5 grid items-end gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex min-w-0 flex-col gap-1.5">
           <nav
             aria-label="Caminho"
@@ -305,7 +359,7 @@ export function DraftEditor({
             <span aria-hidden="true">/</span>
             <span>Editar rascunho</span>
           </nav>
-          <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em] md:text-[24px]">
+          <h1 className="m-0 truncate text-[22px] font-bold tracking-[-0.02em] md:text-[24px]">
             {content.shortTitle || "Sem título"}
           </h1>
           <span
@@ -316,14 +370,34 @@ export function DraftEditor({
             {source} · gerado em {createdLabel} · {saveLabel[save]}
           </span>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() =>
+              void (async () => {
+                // Exporta o que está na tela: salva antes o que estiver pendente.
+                if (save === "dirty" && !(await persist())) return;
+                setExportOpen(true);
+              })()
+            }
+            disabled={approving || save === "saving"}
+            className="inline-flex h-11 items-center gap-2 rounded-[10px] border border-line-field bg-surface px-4 text-sm font-medium text-ink disabled:opacity-50"
+          >
+            <IconDownload size={15} />
+            Exportar
+          </button>
           <button
             type="button"
             onClick={() => void persist()}
             disabled={save === "saving" || approving}
             className="h-11 rounded-[10px] border border-line-field bg-surface px-4 text-sm font-medium text-ink disabled:opacity-50"
           >
-            Salvar agora
+            <BusyLabel
+              busy={save === "saving" && !approving}
+              label="Salvar agora"
+              busyLabel="Salvando…"
+            />
           </button>
           <button
             type="button"
@@ -331,7 +405,11 @@ export function DraftEditor({
             disabled={approving}
             className="h-11 rounded-[10px] border-0 bg-approve px-4 text-sm font-semibold text-white disabled:opacity-60"
           >
-            {approving ? "Exportando…" : "Salvar e aprovar"}
+            <BusyLabel
+              busy={approving}
+              label="Salvar e aprovar"
+              busyLabel="Exportando…"
+            />
           </button>
         </div>
       </header>
@@ -393,7 +471,7 @@ export function DraftEditor({
               const on = selected === i + 1;
               return (
                 <div
-                  key={i}
+                  key={slideKeys[i] ?? `extra-${i}`}
                   className={`flex items-center gap-1 rounded-xl border pr-1 ${
                     on
                       ? "border-accent bg-accent-soft"
@@ -452,26 +530,34 @@ export function DraftEditor({
             {variantLabel} · SLIDE {previewIndex}/{totalSlides} · {width}×
             {height}
           </span>
-          <div
-            className="w-full max-w-[380px] overflow-hidden rounded-xl bg-post-bg"
-            style={{ aspectRatio: `${width} / ${height}` }}
-          >
-            {/* PNG do preview (route handler) — recarrega após cada salvamento. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              key={`${previewIndex}-${previewVersion}`}
-              src={`/api/drafts/${id}/preview?slide=${previewIndex}&v=${previewVersion}`}
-              alt={`Prévia do slide ${previewIndex}`}
-              width={width}
-              height={height}
-              className="h-full w-full object-contain"
+          <StablePreview
+            src={`/api/drafts/${id}/preview?slide=${previewIndex}&v=${previewVersion}`}
+            alt={`Prévia do slide ${previewIndex}`}
+            width={width}
+            height={height}
+            className="w-full max-w-[380px]"
+          />
+          <p className="m-0 max-w-[380px] text-center text-xs leading-normal text-muted">
+            A prévia se atualiza depois de cada salvamento. As cores vêm da
+            categoria; o estilo visual você escolhe logo abaixo.
+          </p>
+          <div className="flex w-full flex-col gap-2.5 border-t border-line-soft pt-4">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[13px] font-semibold">Estilo visual</span>
+              <span className="min-h-[2lh] text-xs text-muted">
+                {TEMPLATE_STYLES.find((s) => s.id === style)?.description}
+              </span>
+            </div>
+            <StylePicker
+              value={style}
+              defaultStyle={defaultStyle}
+              ratio={`${width} / ${height}`}
+              thumbSrc={(s) => `/api/drafts/${id}/preview?slide=1&style=${s}`}
+              onSelect={(s) => void changeStyle(s)}
+              disabled={styleBusy !== null || approving}
+              busyStyle={styleBusy}
             />
           </div>
-          <p className="m-0 max-w-[380px] text-center text-xs leading-normal text-muted">
-            A prévia usa o template atual e se atualiza depois de cada
-            salvamento. Layout e cores vêm da marca — aqui você mexe só no
-            conteúdo.
-          </p>
         </section>
 
         {/* Formulário */}
@@ -707,7 +793,11 @@ export function DraftEditor({
                         onClick={() => void askAssistant(key)}
                         className="h-10 rounded-full border border-line-field bg-surface px-3.5 text-[13px] font-medium text-ink disabled:opacity-50"
                       >
-                        {assist.loading === key ? "Pensando…" : label}
+                        <BusyLabel
+                          busy={assist.loading === key}
+                          label={label}
+                          busyLabel="Pensando…"
+                        />
                       </button>
                     ))}
                   </div>
@@ -850,6 +940,22 @@ export function DraftEditor({
           </div>
         </section>
       </div>
+      {exportOpen && (
+        <ExportDialog
+          open
+          onClose={() => setExportOpen(false)}
+          draftId={id}
+          title={content.shortTitle}
+          captionText={`${content.caption}
+
+${content.hashtags.map((h) => `#${h}`).join(" ")}
+`}
+          totalSlides={totalSlides}
+          style={style}
+          width={width}
+          height={height}
+        />
+      )}
     </main>
   );
 }

@@ -7,6 +7,9 @@ import { useState, useTransition } from "react";
 import { callApi } from "@/components/ui/client-api";
 import { IconChevronLeft, IconChevronRight } from "@/components/ui/icons";
 import { Toast, useToast } from "@/components/ui/toast";
+import { BusyLabel } from "@/components/ui/busy-label";
+import { ExportDialog } from "@/components/export/export-dialog";
+import type { TemplateStyle } from "@/types";
 
 export interface ReadyItem {
   id: string;
@@ -18,6 +21,9 @@ export interface ReadyItem {
   /** Arquivos existentes na pasta exportada. */
   files: string[];
   coverUrl: string;
+  /** Slides do post e estilo efetivo (exportação — DEC-030). */
+  totalSlides: number;
+  style: TemplateStyle;
 }
 
 export interface AgendaDay {
@@ -38,6 +44,8 @@ export function AgendaBoard({
   prevWeek,
   nextWeek,
   publishedThisWeek,
+  width,
+  height,
 }: {
   ready: ReadyItem[];
   days: AgendaDay[];
@@ -45,12 +53,14 @@ export function AgendaBoard({
   prevWeek: string;
   nextWeek: string;
   publishedThisWeek: number;
+  width: number;
+  height: number;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const { toast, show, hide } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
-  const [openFiles, setOpenFiles] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<ReadyItem | null>(null);
 
   async function copy(item: ReadyItem) {
     try {
@@ -147,10 +157,8 @@ export function AgendaBoard({
                       </Link>
                       <button
                         type="button"
-                        aria-expanded={openFiles === item.id}
-                        onClick={() =>
-                          setOpenFiles((v) => (v === item.id ? null : item.id))
-                        }
+                        aria-haspopup="dialog"
+                        onClick={() => setExporting(item)}
                         className={btn}
                       >
                         Exportar
@@ -161,50 +169,13 @@ export function AgendaBoard({
                         onClick={() => void markPublished(item)}
                         className="h-10 rounded-lg border-0 bg-ink px-2.5 text-[13px] font-semibold text-white disabled:opacity-60"
                       >
-                        {busy === item.id ? "Salvando…" : "Já postei"}
+                        <BusyLabel
+                          busy={busy === item.id}
+                          label="Já postei"
+                          busyLabel="Salvando…"
+                        />
                       </button>
                     </div>
-                    {openFiles === item.id && (
-                      <div className="flex flex-col gap-1.5 text-[13px]">
-                        {item.files.length > 0 && (
-                          <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
-                            {item.files.map((f) => (
-                              <li key={f}>
-                                <a
-                                  href={`/api/drafts/${item.id}/files/${f}`}
-                                  download
-                                >
-                                  {f} (PNG)
-                                </a>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
-                          <li>
-                            <a
-                              href={`/api/drafts/${item.id}/export?format=svg`}
-                            >
-                              SVG (Figma/Illustrator)
-                            </a>
-                          </li>
-                          <li>
-                            <a
-                              href={`/api/drafts/${item.id}/export?format=pdf`}
-                            >
-                              PDF
-                            </a>
-                          </li>
-                          <li>
-                            <a
-                              href={`/api/drafts/${item.id}/export?format=psd`}
-                            >
-                              PSD (Photoshop)
-                            </a>
-                          </li>
-                        </ul>
-                      </div>
-                    )}
                   </div>
                 </div>
               ))}
@@ -285,6 +256,20 @@ export function AgendaBoard({
           </div>
         </section>
       </div>
+      {exporting && (
+        <ExportDialog
+          open
+          onClose={() => setExporting(null)}
+          draftId={exporting.id}
+          title={exporting.title}
+          captionText={exporting.captionText}
+          totalSlides={exporting.totalSlides}
+          style={exporting.style}
+          width={width}
+          height={height}
+          schedulerFiles={exporting.files}
+        />
+      )}
       <Toast toast={toast} onClose={hide} />
     </main>
   );

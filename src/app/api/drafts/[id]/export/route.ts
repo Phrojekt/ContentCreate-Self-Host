@@ -1,6 +1,8 @@
+import { postLookOf } from "@/lib/settings-schema";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { TEMPLATE_STYLE_IDS } from "@/constants/rendering";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import { buildExport, type ExportFormat } from "@/services/export/post-export";
 import {
@@ -12,7 +14,11 @@ import { getEffectiveSettings } from "@/services/settings/settings-store";
 import { getDraftDetail } from "@/services/storage/draft-store";
 
 const querySchema = z.object({
-  format: z.enum(["svg", "pdf", "psd"]),
+  format: z.enum(["png", "svg", "pdf", "psd"]),
+  /** Exporta em outro estilo SEM mudar o rascunho (DEC-030). */
+  style: z.enum(TEMPLATE_STYLE_IDS).optional(),
+  /** Só um slide (1-based). Ausente → todos. */
+  slide: z.coerce.number().int().min(1).optional(),
 });
 
 /**
@@ -29,8 +35,10 @@ export async function GET(
   try {
     const { id } = await context.params;
     const { searchParams } = new URL(request.url);
-    const { format } = querySchema.parse({
+    const { format, style, slide } = querySchema.parse({
       format: searchParams.get("format") ?? undefined,
+      style: searchParams.get("style") ?? undefined,
+      slide: searchParams.get("slide") ?? undefined,
     });
 
     const detail = await getDraftDetail(id);
@@ -38,8 +46,19 @@ export async function GET(
       throw new AppError("Rascunho não encontrado.", 404, "DRAFT_NOT_FOUND");
     }
 
-    const { categories } = await getEffectiveSettings();
-    const slides = buildDraftSlides(detail, categories);
+    const settings = await getEffectiveSettings();
+    const all = buildDraftSlides(detail, settings.categories, {
+      ...postLookOf(settings),
+      ...(style ? { styleOverride: style } : {}),
+    });
+    if (slide !== undefined && slide > all.length) {
+      throw new AppError(
+        `Slide ${slide} fora do intervalo (1–${all.length}).`,
+        400,
+        "SLIDE_OUT_OF_RANGE",
+      );
+    }
+    const slides = slide !== undefined ? [all[slide - 1]!] : all;
     const postFormat = resolveFormat();
 
     const file = await buildExport(
@@ -49,6 +68,9 @@ export async function GET(
       {
         format: postFormat,
         baseName: detail.draft.shortTitle,
+        ...(slide !== undefined && all.length > 1
+          ? { suffix: `slide ${slide}` }
+          : {}),
       },
     );
 
@@ -56,6 +78,7 @@ export async function GET(
       headers: {
         "content-type": file.contentType,
         "content-disposition": `attachment; filename="${file.filename}"`,
+        "x-export-files": String(slides.length),
         "cache-control": "no-store",
       },
     });

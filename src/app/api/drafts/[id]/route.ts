@@ -1,4 +1,5 @@
 import { projectConfig } from "@config/project.config";
+import { postLookOf } from "@/lib/settings-schema";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -47,7 +48,8 @@ export async function POST(
   try {
     const { id } = await context.params;
     const body = bodySchema.parse(await request.json());
-    const { categories } = await getEffectiveSettings();
+    const settings = await getEffectiveSettings();
+    const { categories } = settings;
 
     switch (body.action) {
       case "approve": {
@@ -56,6 +58,7 @@ export async function POST(
           publisher: buildDefaultPublisher(),
           embedder: buildFeedbackEmbedder(),
           categories,
+          look: postLookOf(settings),
         });
         return NextResponse.json({ ok: true, result });
       }

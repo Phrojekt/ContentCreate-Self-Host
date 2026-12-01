@@ -6,6 +6,7 @@ import { useMemo, useState, useTransition } from "react";
 import { btnDanger, btnSecondary, Dialog } from "@/components/ui/dialog";
 import { callApi } from "@/components/ui/client-api";
 import { Toast, useToast } from "@/components/ui/toast";
+import { BusyLabel } from "@/components/ui/busy-label";
 
 export interface DiscardedRow {
   id: string;
@@ -297,7 +298,11 @@ export function DiscardedList({
               onClick={() => confirm && void bulk("delete", confirm)}
               className={btnDanger}
             >
-              {busy ? "Excluindo…" : `Excluir ${confirm?.length ?? 0}`}
+              <BusyLabel
+                busy={busy}
+                label={`Excluir ${confirm?.length ?? 0}`}
+                busyLabel="Excluindo…"
+              />
             </button>
           </>
         }

@@ -16,6 +16,37 @@ export type PostFormat = "square" | "portrait";
 export type TemplateVariant = string;
 
 /**
+ * Estilo visual do post (DEC-030) — a FAMÍLIA de layout, independente da
+ * categoria (que só troca a cor de destaque). Todos desenham os mesmos 6
+ * arquétipos com os mesmos dados; muda a abordagem visual.
+ *   - terminal:  escuro, "terminal editorial de dados" (o original, DEC-015)
+ *   - editorial: papel claro, cara de revista; foto em bloco na capa
+ *   - manchete:  alto impacto; capa e números em bloco de cor da categoria
+ *   - didatico:  cartão claro sobre fundo tingido, passo a passo numerado
+ *   - minimal:   branco, muito respiro, barra de progresso estilo stories
+ *   - aurora:    escuro com brilhos da cor da categoria e cartão de vidro
+ *   - jornal:    portal de notícias — foto de capa, tarja e faixa da marca
+ *   - post:      cada slide é um cartão de publicação com avatar e @
+ *   - suico:     grade tipográfica rígida, numeral gigante, um bloco de cor
+ *   - noturno:   revista de luxo escura, serifada (Fraunces), moldura fina
+ *   - cartaz:    pôster geométrico, Space Grotesk, formas chapadas
+ *   - infografico: números viram gráfico (waffle de %, barras proporcionais)
+ */
+export type TemplateStyle =
+  | "terminal"
+  | "editorial"
+  | "manchete"
+  | "didatico"
+  | "minimal"
+  | "aurora"
+  | "jornal"
+  | "post"
+  | "suico"
+  | "noturno"
+  | "cartaz"
+  | "infografico";
+
+/**
  * Tokens de design que o template consome (vêm de `config/`, não de `src/`).
  * Brand guide (docs/brand-guide-carrossel.md sec 3): `background`, `surface`,
  * `grid`, `title` e `muted` são FIXOS entre variantes; só `accent` muda.
@@ -35,6 +66,14 @@ export interface RenderTheme {
     muted: string;
     accent: string;
     overlay: string;
+    /**
+     * Tons CLAROS (DEC-030) — usados pelos estilos de fundo claro (Editorial,
+     * Didático, Minimal, Jornal, Post, Suíço, Revista, Infográfico, Cartaz).
+     * Opcionais: ausentes → padrão de fábrica (`lightTones` no template-kit).
+     */
+    paper?: string;
+    ink?: string;
+    inkMuted?: string;
   };
 }
 
@@ -73,6 +112,10 @@ export interface PostData {
    * conteúdo (tema-seletor) antes de renderizar. Ausente → "default".
    */
   variant?: TemplateVariant;
+  /** Estilo visual (DEC-030). Ausente → "terminal" (layout original). */
+  style?: TemplateStyle;
+  /** @ do perfil — assinatura dos estilos que mostram autoria (didático). */
+  handle?: string;
   /**
    * Primeira frase da legenda, usada como sub-manchete na capa. Ausente → só o
    * shortTitle é exibido (não quebra o layout).

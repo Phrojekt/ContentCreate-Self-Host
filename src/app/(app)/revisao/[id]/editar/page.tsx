@@ -12,6 +12,7 @@ import {
   normalizeArchetypes,
   resolveFormat,
 } from "@/services/publishing";
+import { postLookOf } from "@/lib/settings-schema";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 import { getDraftDetail } from "@/services/storage/draft-store";
 
@@ -65,8 +66,10 @@ export default async function EditarPage({
   }
 
   const format = resolveFormat();
-  const { categories } = await getEffectiveSettings();
-  const variant = buildDraftSlides(detail, categories)[0]?.variant ?? "default";
+  const settings = await getEffectiveSettings();
+  const { categories } = settings;
+  const cover = buildDraftSlides(detail, categories, postLookOf(settings))[0];
+  const variant = cover?.variant ?? "default";
   const category = resolveCategory(categories, variant);
   // O carrossel só usa os slides do LLM quando eles existem; sem eles, o corpo
   // sai da legenda (não há slides para editar um a um).
@@ -93,6 +96,8 @@ export default async function EditarPage({
       accent={category.accent}
       width={DIMENSIONS[format].width}
       height={DIMENSIONS[format].height}
+      initialStyle={detail.draft.templateStyle ?? null}
+      defaultStyle={settings.design.style}
     />
   );
 }

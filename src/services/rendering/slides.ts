@@ -2,7 +2,12 @@ import {
   CAROUSEL_MAX_SLIDES,
   SLIDE_BODY_MAX_CHARS,
 } from "@/constants/rendering";
-import type { PostData, SlideContent, TemplateVariant } from "@/types";
+import type {
+  PostData,
+  SlideContent,
+  TemplateStyle,
+  TemplateVariant,
+} from "@/types";
 
 export interface BuildSlidesInput {
   /** Manchete — vira a CAPA do carrossel. */
@@ -19,6 +24,10 @@ export interface BuildSlidesInput {
   variant?: TemplateVariant;
   /** Hashtags exibidas no último slide como chips. */
   hashtags?: string[];
+  /** Estilo visual (DEC-030), propagado para todos os slides. */
+  style?: TemplateStyle;
+  /** @ do perfil (assinatura dos estilos que mostram autoria). */
+  handle?: string;
 }
 
 export interface BuildSlidesOptions {
@@ -99,7 +108,11 @@ export function buildCarouselSlides(
   const bodies = bodyContent.slice(0, Math.max(0, maxSlides - 1));
   const total = 1 + bodies.length;
 
-  const variantProp = input.variant ? { variant: input.variant } : {};
+  const variantProp = {
+    ...(input.variant ? { variant: input.variant } : {}),
+    ...(input.style ? { style: input.style } : {}),
+    ...(input.handle ? { handle: input.handle } : {}),
+  };
   const teaser = extractTeaser(input.caption);
   const hashtagsProp =
     input.hashtags && input.hashtags.length > 0

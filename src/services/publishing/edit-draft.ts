@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EDIT_LIMITS } from "@/constants/editor";
-import { CAROUSEL_MAX_SLIDES } from "@/constants/rendering";
+import { CAROUSEL_MAX_SLIDES, TEMPLATE_STYLE_IDS } from "@/constants/rendering";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { parseSlideContentArray } from "@/lib/slide-content";
@@ -78,6 +78,8 @@ export const draftEditSchema = z
         CAROUSEL_MAX_SLIDES - 1,
         `no máximo ${CAROUSEL_MAX_SLIDES - 1} slides de corpo`,
       ),
+    /** Estilo visual (DEC-030); `null` volta ao padrão da Marca. */
+    templateStyle: z.enum(TEMPLATE_STYLE_IDS).nullable(),
   })
   .partial();
 
@@ -210,6 +212,9 @@ export async function editDraft(
       ...(edit.caption !== undefined ? { caption: clean.caption } : {}),
       ...(edit.hashtags !== undefined ? { hashtags: clean.hashtags } : {}),
       ...(edit.slides !== undefined ? { slides } : {}),
+      ...(edit.templateStyle !== undefined
+        ? { templateStyle: edit.templateStyle }
+        : {}),
     },
     now,
   );

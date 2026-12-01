@@ -12,6 +12,7 @@ import {
   type CategoriesConfig,
 } from "@/lib/categories";
 import { AppError } from "@/lib/errors";
+import type { PostLook } from "@/lib/settings-schema";
 import { retentionCutoff } from "@/lib/retention";
 import { logger } from "@/lib/logger";
 import type { EmbeddingProvider } from "@/services/embedding";
@@ -35,9 +36,11 @@ import {
   updateDraftStatus,
   type DraftDetail,
 } from "@/services/storage/draft-store";
+import { DEFAULT_TEMPLATE_STYLE } from "@/constants/rendering";
 import type {
   PostData,
   PostFormat,
+  TemplateStyle,
   PostRenderer,
   Publisher,
   PublishResult,
@@ -53,6 +56,8 @@ export interface PublishDeps {
   embedder?: EmbeddingProvider;
   /** Categorias configuradas na Identidade (DEC-028). Default: de fábrica. */
   categories?: CategoriesConfig;
+  /** Estilo padrão e @ da Marca (DEC-030). Default: terminal, sem @. */
+  look?: Partial<PostLook>;
 }
 
 /**
@@ -117,6 +122,11 @@ export function buildDraftSlides(
   detail: DraftDetail,
   /** Categorias configuradas (DEC-028). Default: de fábrica. */
   categories: CategoriesConfig = defaultCategories(),
+  /**
+   * Aparência (DEC-030). Estilo efetivo: `styleOverride` (prévia de outro
+   * estilo, sem salvar) > estilo salvo no rascunho > padrão da Marca.
+   */
+  look: Partial<PostLook> & { styleOverride?: TemplateStyle } = {},
 ): PostData[] {
   const { carousel } = projectConfig.post;
   const variant = classifyCategory(
@@ -124,6 +134,14 @@ export function buildDraftSlides(
     detail.draft.caption,
     categories,
   );
+
+  const style =
+    look.styleOverride ??
+    detail.draft.templateStyle ??
+    look.style ??
+    DEFAULT_TEMPLATE_STYLE;
+  const handle = look.handle?.trim();
+  const lookProps = { style, ...(handle ? { handle } : {}) };
 
   const base = buildPostData({
     shortTitle: detail.draft.shortTitle,
@@ -142,13 +160,14 @@ export function buildDraftSlides(
           sourceCredit: detail.source,
           date: base.date, // já formatada por buildPostData
           variant,
+          ...lookProps,
           ...(base.backgroundImageUrl
             ? { backgroundImageUrl: base.backgroundImageUrl }
             : {}),
         },
         { maxSlides: carousel.maxSlides },
       )
-    : [{ ...base, variant, hashtags: detail.draft.hashtags }];
+    : [{ ...base, variant, ...lookProps, hashtags: detail.draft.hashtags }];
 }
 
 /** Formato de exportação efetivo (deps > config). */
@@ -164,7 +183,7 @@ export function resolveFormat(format?: PostFormat): PostFormat {
 async function buildPackage(detail: DraftDetail, deps: PublishDeps) {
   return renderPostPackage(
     deps.renderer,
-    buildDraftSlides(detail, deps.categories),
+    buildDraftSlides(detail, deps.categories, deps.look),
     {
       caption: detail.draft.caption,
       hashtags: detail.draft.hashtags,

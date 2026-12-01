@@ -1,4 +1,5 @@
 import { QUALITY_MIN_SCORE } from "@/constants/quality";
+import { clarityIssues } from "./clarity-check";
 import { looksLikeEnglish } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
 import type { ContentTarget } from "./content-target";
@@ -16,6 +17,12 @@ export interface ScoreBreakdown {
   language: number; // 20 pts (R0 — vazamento de inglês)
   originality: number; // 15 pts (R2 — cópia literal da fonte)
   archetypeVariety: number; // 10 pts (brand guide sec 8 — arquétipos variados)
+  /**
+   * 10 pts (R6 — clareza didática). PENALIDADE: entra no total como
+   * `clarity − 10`, então texto claro não "ganha" pontos extras; texto com
+   * frases telegráficas/soltas/de efeito perde até 10.
+   */
+  clarity: number;
 }
 
 export interface ScoreResult {
@@ -318,6 +325,27 @@ export function scoreOutput(
     archetypeVariety = Math.max(0, archetypeVariety);
   }
 
+  // ─── 11. Clareza didática (R6) — penalidade até 10 pts ─────────────────────
+  const clarityPerSlide = slides.length > 0 ? 10 / slides.length : 0;
+  let clarity = 10;
+  slides.forEach((s, i) => {
+    const issues = clarityIssues(`Slide ${i + 1}`, s.body ?? "");
+    if (issues.length > 0) {
+      clarity -= clarityPerSlide;
+      violations.push(...issues.map((x) => `Clareza — ${x.message}`));
+    }
+  });
+  const captionIssues = clarityIssues(
+    "Legenda",
+    (output.caption ?? "").replace(/\s*Fonte:[\s\S]*$/i, ""),
+    4,
+  );
+  if (captionIssues.length > 0) {
+    clarity -= 2;
+    violations.push(...captionIssues.map((x) => `Clareza — ${x.message}`));
+  }
+  clarity = Math.max(0, Math.round(clarity));
+
   const rawTotal =
     slideCount +
     leadQuality +
@@ -328,7 +356,8 @@ export function scoreOutput(
     shortTitle +
     language +
     originality +
-    archetypeVariety;
+    archetypeVariety +
+    (clarity - 10);
   const total = Math.min(100, hardCap, rawTotal);
 
   return {
@@ -345,6 +374,7 @@ export function scoreOutput(
       language,
       originality,
       archetypeVariety,
+      clarity,
     },
     violations,
   };

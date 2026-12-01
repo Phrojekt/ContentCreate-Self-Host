@@ -28,7 +28,7 @@ interface SatoriFont {
   name: string;
   data: Buffer;
   weight: 400 | 500 | 600 | 700 | 800;
-  style: "normal";
+  style: "normal" | "italic";
 }
 
 let fontCache: SatoriFont[] | null = null;
@@ -95,6 +95,36 @@ function loadFonts(): SatoriFont[] {
     style: "normal",
   });
 
+  // Display (DEC-030): Fraunces (serifada — estilos editoriais) e Space
+  // Grotesk (geométrica — estilos de cartaz/tecnologia).
+  const serifDir = resolveFontsDir(
+    "fraunces",
+    "fraunces-latin-400-normal.woff",
+  );
+  const groteskDir = resolveFontsDir(
+    "space-grotesk",
+    "space-grotesk-latin-700-normal.woff",
+  );
+  const serif = (
+    weight: SatoriFont["weight"],
+    style: SatoriFont["style"] = "normal",
+  ): SatoriFont => ({
+    name: "Fraunces",
+    data: readFileSync(
+      join(serifDir, `fraunces-latin-${weight}-${style}.woff`),
+    ),
+    weight,
+    style,
+  });
+  const grotesk = (weight: SatoriFont["weight"]): SatoriFont => ({
+    name: "Space Grotesk",
+    data: readFileSync(
+      join(groteskDir, `space-grotesk-latin-${weight}-normal.woff`),
+    ),
+    weight,
+    style: "normal",
+  });
+
   fontCache = [
     inter(400),
     inter(600),
@@ -102,6 +132,13 @@ function loadFonts(): SatoriFont[] {
     inter(800),
     mono(500),
     mono(700),
+    serif(400),
+    serif(400, "italic"),
+    serif(600),
+    serif(600, "italic"),
+    serif(800),
+    grotesk(500),
+    grotesk(700),
   ];
   return fontCache;
 }

@@ -1,3 +1,4 @@
+import { postLookOf } from "@/lib/settings-schema";
 import { NextResponse } from "next/server";
 
 import { AppError, toErrorResponse } from "@/lib/errors";
@@ -19,9 +20,11 @@ export async function GET(
     if (!detail) {
       throw new AppError("Rascunho não encontrado.", 404, "DRAFT_NOT_FOUND");
     }
+    const settings = await getEffectiveSettings();
     const slides = buildDraftSlides(
       detail,
-      (await getEffectiveSettings()).categories,
+      settings.categories,
+      postLookOf(settings),
     );
     return NextResponse.json({
       total: slides.length,

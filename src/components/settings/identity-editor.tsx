@@ -12,40 +12,17 @@ import {
   type SocialNetwork,
 } from "@/lib/settings-schema";
 import { CategoriesEditor } from "./categories-editor";
-import { ColorField } from "./color-field";
+import { PaletteEditor } from "./palette-editor";
+import { BusyLabel } from "@/components/ui/busy-label";
 
 type Profile = AppSettingsData["profile"];
 type Colors = AppSettingsData["colors"];
-
-const FIXED: { key: keyof Colors; label: string }[] = [
-  { key: "background", label: "Fundo" },
-  { key: "surface", label: "Superfície" },
-  { key: "grid", label: "Linhas" },
-  { key: "title", label: "Título" },
-  { key: "muted", label: "Texto secundário" },
-];
 
 const card = "rounded-2xl border border-line bg-surface p-5 md:p-6";
 const input =
   "h-11 w-full rounded-[10px] border border-line-field bg-surface px-3 text-sm text-ink";
 const btnPrimary =
   "h-11 rounded-[10px] border-0 bg-accent px-4 text-sm font-semibold text-white disabled:opacity-60";
-
-const HEX = /^#[0-9a-fA-F]{6}$/;
-
-/** Luminância relativa (WCAG) — para avisar contraste título × fundo. */
-function luminance(hex: string): number {
-  const c = [1, 3, 5].map((i) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
-}
-function contrast(a: string, b: string): number {
-  if (!HEX.test(a) || !HEX.test(b)) return 21;
-  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
-  return (x! + 0.05) / (y! + 0.05);
-}
 
 export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
   const router = useRouter();
@@ -63,7 +40,6 @@ export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
   const profileDirty =
     JSON.stringify(profile) !== JSON.stringify(initial.profile);
   const colorsDirty = JSON.stringify(colors) !== JSON.stringify(initial.colors);
-  const lowContrast = contrast(colors.title, colors.background) < 4.5;
 
   async function save(section: "profile" | "colors") {
     setBusy(section);
@@ -132,7 +108,11 @@ export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
             onClick={() => void save("profile")}
             className={btnPrimary}
           >
-            {busy === "profile" ? "Salvando…" : "Salvar perfil"}
+            <BusyLabel
+              busy={busy === "profile"}
+              label="Salvar perfil"
+              busyLabel="Salvando…"
+            />
           </button>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
@@ -209,49 +189,14 @@ export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
         </div>
       </section>
 
-      <section aria-label="Cores" className={card}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="m-0 text-base font-semibold">Cores do post</h2>
-            <p className="m-0 text-[13px] text-muted">
-              Fundo, superfície e textos valem para todas as categorias; o
-              destaque muda por categoria.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={!colorsDirty || busy !== null}
-            onClick={() => void save("colors")}
-            className={btnPrimary}
-          >
-            {busy === "colors" ? "Salvando…" : "Salvar cores"}
-          </button>
-        </div>
-
-        <div className="mb-5 grid grid-cols-2 gap-4 md:grid-cols-5">
-          {FIXED.map((f) => (
-            <ColorField
-              key={f.key}
-              id={`c-${f.key}`}
-              label={f.label}
-              value={colors[f.key]}
-              onChange={(v) => setColors((c) => ({ ...c, [f.key]: v }))}
-            />
-          ))}
-        </div>
-        {lowContrast && (
-          <p className="m-0 mb-4 rounded-lg bg-warn-bg px-3 py-2 text-[13px] text-warn-ink">
-            O título tem pouco contraste com o fundo (
-            {contrast(colors.title, colors.background).toFixed(1)}:1) — o texto
-            pode ficar difícil de ler.
-          </p>
-        )}
-
-        <p className="m-0 text-xs text-muted">
-          A cor de destaque e o rótulo de cada categoria ficam em Categorias,
-          logo abaixo.
-        </p>
-      </section>
+      <PaletteEditor
+        colors={colors}
+        onChange={setColors}
+        onSave={() => void save("colors")}
+        dirty={colorsDirty}
+        busy={busy === "colors"}
+        disabled={busy !== null}
+      />
 
       <CategoriesEditor
         key={`cats-${resetCount}`}
@@ -301,7 +246,11 @@ export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
               onClick={() => void reset()}
               className={btnDanger}
             >
-              {busy === "reset" ? "Restaurando…" : "Restaurar"}
+              <BusyLabel
+                busy={busy === "reset"}
+                label="Restaurar"
+                busyLabel="Restaurando…"
+              />
             </button>
           </>
         }

@@ -1,10 +1,12 @@
 import type { Draft as DbDraft } from "@/generated/prisma/client";
+import { isTemplateStyle } from "@/constants/rendering";
 import { AppError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { parseSlideContentArray } from "@/lib/slide-content";
 import type { LlmOutput } from "@/services/llm/llm-provider";
 import type { DecisionFields } from "@/services/publishing/status";
 import type { Draft, DraftStatus, SlideContent } from "@/types/draft";
+import type { TemplateStyle } from "@/types/post";
 
 export interface SaveDraftInput {
   newsItemId: string;
@@ -61,6 +63,9 @@ function toDraft(record: DbDraft): Draft {
     rejectedAt: record.rejectedAt,
     publishedAt: record.publishedAt,
     editedAt: record.editedAt,
+    templateStyle: isTemplateStyle(record.templateStyle)
+      ? record.templateStyle
+      : null,
   };
 }
 
@@ -312,6 +317,8 @@ export interface DraftContentPatch {
   caption?: string;
   hashtags?: string[];
   slides?: SlideContent[];
+  /** Estilo visual (DEC-030); `null` volta ao padrão da Marca. */
+  templateStyle?: TemplateStyle | null;
 }
 
 /**
@@ -336,6 +343,9 @@ export async function updateDraftContent(
         : {}),
       ...(patch.slides !== undefined
         ? { slides: JSON.stringify(patch.slides) }
+        : {}),
+      ...(patch.templateStyle !== undefined
+        ? { templateStyle: patch.templateStyle }
         : {}),
       editedAt,
     },
