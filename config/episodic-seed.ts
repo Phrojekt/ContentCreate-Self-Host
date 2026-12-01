@@ -18,6 +18,13 @@
 // faz upsert por id). `category` casa com a variante do post ("breaking"|
 // "data"|"business"|"default") para o recall; ausente = candidato a
 // qualquer categoria.
+//
+// IMPORTANTE sobre o CTA do slide final: nunca escreva aqui um @handle real
+// (ex.: o da config atual). Esses exemplos são recuperados por similaridade e
+// injetados no prompt como few-shot — um handle literal ensina o modelo a
+// copiar aquele texto, ignorando o perfil configurado no momento da geração
+// (R5 já injeta o @handle certo via ${handle}). Use sempre o placeholder
+// "@[perfil-configurado]" no CTA destes exemplos.
 
 export interface EpisodicSeed {
   id: string;
@@ -47,7 +54,7 @@ Slide 3 [stat] eyebrow "O NÚMERO" lead "Quase o mesmo, por menos" — stat: { v
 
 Slide 4 [quote] eyebrow "O QUE DISSERAM" lead "O modelo certo" — quote: { text: "A maior parte das cargas em produção não precisa do modelo mais caro; precisa do modelo certo pelo preço certo.", author: "Mira Chen", role: "Executiva de produto, OpenAI" } — body: "A fala resume a virada: a régua deixou de ser 'qual o modelo mais poderoso' e passou a ser 'qual o modelo suficiente'. Para o time que decide arquitetura, isso reabre a conta de quando vale pagar pelo topo."
 
-Slide 5 [closing] eyebrow "RESUMO" — síntese: "Um modelo 60% mais barato que entrega 95% da qualidade muda o cálculo de terceirizar versus rodar em casa — e pressiona o preço do mercado inteiro." — pergunta: "Você revisaria hoje qual modelo roda em produção no seu time, ou esperaria o benchmark independente?" — CTA: "Salve para revisar quando for decidir. E siga @ia.e.dados para não perder o que importa em IA & Dados."
+Slide 5 [closing] eyebrow "RESUMO" — síntese: "Um modelo 60% mais barato que entrega 95% da qualidade muda o cálculo de terceirizar versus rodar em casa — e pressiona o preço do mercado inteiro." — pergunta: "Você revisaria hoje qual modelo roda em produção no seu time, ou esperaria o benchmark independente?" — CTA: "Salve para revisar quando for decidir. E siga @[perfil-configurado] para não perder o que importa."
 
 caption: "A OpenAI colocou um modelo 60% mais barato na mesa — US$ 0,15 por milhão de tokens — e diz manter 95% da qualidade do GPT-4o em classificar e extrair. Para quem roda volume em produção, a pergunta deixou de ser 'qual o modelo mais forte' e virou 'qual o modelo suficiente'. Velocidade 3× maior entra na mesma economia: processa mais, custa menos. A executiva Mira Chen resumiu — a maioria das cargas precisa do modelo certo, não do mais caro. Vale revisar sua stack antes que o concorrente revise a dele. Você trocaria agora ou esperaria um benchmark independente? Fonte: TechCrunch"
 
@@ -74,7 +81,7 @@ Slide 4 [context] eyebrow "A LETRA MIÚDA" lead "Nem todo mundo ganhou" — body
 
 Slide 5 [quote] eyebrow "O QUE DISSERAM" lead "O gargalo real" — quote: { text: "O gargalo raramente é o modelo. É a qualidade do dado que a empresa já tem.", author: "João Ferraz", role: "Pesquisador, MIT Sloan" } — body: "A frase vale como aviso a quem vai adotar: o retorno da IA depende menos da ferramenta e mais da casa arrumada. Investir no dado antes costuma render mais que investir no modelo."
 
-Slide 6 [closing] eyebrow "RESUMO" — síntese: "Agentes cortaram o fechamento de 9 para 4 dias onde o dado estava organizado — e atrasaram onde não estava. A IA acelerou a régua que a empresa já tinha, para o bem e para o mal." — pergunta: "O dado do seu financeiro está pronto para ser acelerado, ou a IA só mostraria a bagunça mais rápido?" — CTA: "Manda para quem cuida de dados ou de finanças no seu time. E siga @ia.e.dados."
+Slide 6 [closing] eyebrow "RESUMO" — síntese: "Agentes cortaram o fechamento de 9 para 4 dias onde o dado estava organizado — e atrasaram onde não estava. A IA acelerou a régua que a empresa já tinha, para o bem e para o mal." — pergunta: "O dado do seu financeiro está pronto para ser acelerado, ou a IA só mostraria a bagunça mais rápido?" — CTA: "Manda para quem cuida de dados ou de finanças no seu time. E siga @[perfil-configurado]."
 
 caption: "Agentes de IA cortaram o fechamento contábil de 9 para 4 dias num estudo do MIT Sloan com 120 empresas. Mas o número bonito esconde uma condição: em 30% delas o tempo aumentou nos dois primeiros meses, por falta de dado estruturado. A IA não substituiu contadores — automatizou a conciliação, a etapa que mais consumia horas. Onde o dado estava limpo, o mês passou a fechar na primeira semana. Onde estava bagunçado, a ferramenta só expôs a bagunça mais rápido. Como resumiu o pesquisador João Ferraz, o gargalo raramente é o modelo; é o dado que a empresa já tem. Antes de comprar o agente, vale perguntar se a casa está arrumada. O seu financeiro está pronto para ser acelerado? Fonte: MIT Sloan Review"
 
