@@ -46,4 +46,22 @@ describe("SatoriRenderer (integração)", () => {
     expect(isPng(image.buffer)).toBe(true);
     expect(fetchFn).toHaveBeenCalledOnce();
   }, 20_000);
+
+  it("cai para fundo sólido quando a imagem é webp (sem decoder confiável no resvg — capa saía quebrada)", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-type": "image/webp" },
+      }),
+    );
+    const renderer = new SatoriRenderer({ fetchFn });
+
+    const image = await renderer.render(
+      { ...baseData, backgroundImageUrl: "https://cdn.example/foto.webp" },
+      { format: "square" },
+    );
+
+    expect(isPng(image.buffer)).toBe(true);
+    expect(fetchFn).toHaveBeenCalledOnce();
+  }, 20_000);
 });

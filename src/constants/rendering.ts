@@ -18,3 +18,16 @@ export const SLIDE_BODY_MAX_CHARS = 200;
 // Guardas do prefetch da imagem de fundo (robustez — imagem ruim não quebra).
 export const IMAGE_FETCH_TIMEOUT_MS = 8_000;
 export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Formatos de raster que o resvg (via Satori) decodifica de forma confiável
+ * ao embutir a imagem de fundo como data URI. `webp`/`avif` (comuns em CDNs de
+ * notícias — inclusive em itens vindos de busca por API) não têm decoder
+ * garantido no resvg: em vez de falhar, o layer sai corrompido/em branco por
+ * cima do texto ("capa quebrada"). Fora desta lista, cai para fundo sólido.
+ */
+export const SUPPORTED_BACKGROUND_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+]);

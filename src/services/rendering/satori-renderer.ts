@@ -8,6 +8,7 @@ import {
   DIMENSIONS,
   IMAGE_FETCH_TIMEOUT_MS,
   IMAGE_MAX_BYTES,
+  SUPPORTED_BACKGROUND_IMAGE_TYPES,
 } from "@/constants/rendering";
 import { logger } from "@/lib/logger";
 import type {
@@ -192,7 +193,8 @@ export class SatoriRenderer implements PostRenderer {
       if (!res.ok) return null;
 
       const contentType = res.headers.get("content-type") ?? "";
-      if (!contentType.startsWith("image/")) return null;
+      const mimeType = contentType.split(";")[0]?.trim() ?? "";
+      if (!SUPPORTED_BACKGROUND_IMAGE_TYPES.has(mimeType)) return null;
 
       const bytes = Buffer.from(await res.arrayBuffer());
       if (bytes.byteLength === 0 || bytes.byteLength > IMAGE_MAX_BYTES) {
