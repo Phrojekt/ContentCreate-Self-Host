@@ -12,6 +12,7 @@ vi.mock("@/lib/logger", () => ({
 
 import { AppError } from "@/lib/errors";
 import {
+  deactivateApprovedLessons,
   deactivateRejectedLessons,
   recordRejectedLesson,
 } from "@/services/memory";
@@ -19,6 +20,7 @@ import {
   deleteRejectedDrafts,
   rejectDraft,
   restoreDrafts,
+  returnDraftToReview,
   shouldLearnFromRejection,
 } from "@/services/publishing/publish-draft";
 import {
@@ -110,6 +112,7 @@ describe("UI-11 — restaurar descartado", () => {
     const n = await restoreDrafts(["a", "b"]);
     expect(n).toBe(2);
     expect(updateDraftStatus).toHaveBeenCalledWith("a", "PENDING", {
+      approvedAt: null,
       rejectedAt: null,
       rejectionReason: null,
       rejectionNote: null,
@@ -142,6 +145,51 @@ describe("UI-11 — restaurar descartado", () => {
     ]);
     vi.mocked(deactivateRejectedLessons).mockRejectedValue(new Error("db"));
     await expect(restoreDrafts(["a"])).resolves.toBe(1);
+  });
+});
+
+describe("UI-35 — devolver aprovação para revisão", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("APPROVED → PENDING, limpa approvedAt e desativa o exemplo-ouro", async () => {
+    vi.mocked(getDraftDetail).mockResolvedValue({
+      ...detail(),
+      draft: { ...detail().draft, status: "APPROVED" },
+    });
+
+    await returnDraftToReview("d1");
+
+    expect(updateDraftStatus).toHaveBeenCalledWith("d1", "PENDING", {
+      approvedAt: null,
+      rejectedAt: null,
+      rejectionReason: null,
+      rejectionNote: null,
+    });
+    expect(deactivateApprovedLessons).toHaveBeenCalledWith(["d1"]);
+  });
+
+  it("409 quando o rascunho não está APPROVED", async () => {
+    vi.mocked(getDraftDetail).mockResolvedValue(detail()); // PENDING
+    await expect(returnDraftToReview("d1")).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    expect(updateDraftStatus).not.toHaveBeenCalled();
+  });
+
+  it("404 quando o rascunho não existe", async () => {
+    vi.mocked(getDraftDetail).mockResolvedValue(null);
+    await expect(returnDraftToReview("zz")).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  });
+
+  it("falha ao desativar o exemplo-ouro não desfaz a devolução (best-effort)", async () => {
+    vi.mocked(getDraftDetail).mockResolvedValue({
+      ...detail(),
+      draft: { ...detail().draft, status: "APPROVED" },
+    });
+    vi.mocked(deactivateApprovedLessons).mockRejectedValue(new Error("db"));
+    await expect(returnDraftToReview("d1")).resolves.toBeUndefined();
   });
 });
 

@@ -15,6 +15,7 @@ import type {
   PostData,
   PostImage,
   PostRenderer,
+  PostVector,
   RenderOptions,
   RenderTheme,
   TemplateVariant,
@@ -143,6 +144,29 @@ export class SatoriRenderer implements PostRenderer {
   }
 
   async render(data: PostData, options?: RenderOptions): Promise<PostImage> {
+    const { buffer, width, height, format } = await this.renderAll(
+      data,
+      options,
+    );
+    return { buffer, width, height, format };
+  }
+
+  /**
+   * Variante vetorial (DEC-029): mesmo SVG do Satori antes de rasterizar +
+   * RGBA cru do PNG já rasterizado — base das exportações SVG/PDF/PSD, sem
+   * renderizar duas vezes.
+   */
+  async renderVector(
+    data: PostData,
+    options?: RenderOptions,
+  ): Promise<PostVector> {
+    return this.renderAll(data, options);
+  }
+
+  private async renderAll(
+    data: PostData,
+    options?: RenderOptions,
+  ): Promise<PostVector> {
     const format = options?.format ?? DEFAULT_FORMAT;
     const { width, height } = DIMENSIONS[format];
 
@@ -158,13 +182,13 @@ export class SatoriRenderer implements PostRenderer {
     });
 
     const { Resvg } = await import("@resvg/resvg-js");
-    const png = new Resvg(svg, {
+    const rendered = new Resvg(svg, {
       fitTo: { mode: "width", value: width },
-    })
-      .render()
-      .asPng();
+    }).render();
+    const buffer = rendered.asPng();
+    const pixels = rendered.pixels;
 
-    return { buffer: png, width, height, format };
+    return { buffer, pixels, svg, width, height, format };
   }
 
   /** Troca a URL da imagem por um data URI embutido; em falha, remove a imagem. */

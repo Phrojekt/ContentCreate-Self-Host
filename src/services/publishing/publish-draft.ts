@@ -16,6 +16,7 @@ import { retentionCutoff } from "@/lib/retention";
 import { logger } from "@/lib/logger";
 import type { EmbeddingProvider } from "@/services/embedding";
 import {
+  deactivateApprovedLessons,
   deactivateRejectedLessons,
   recordApprovedExample,
   recordRejectedLesson,
@@ -311,6 +312,25 @@ export async function restoreDrafts(ids: string[]): Promise<number> {
 /** Restaura UM descartado (ação `restore` da Revisão). */
 export async function restoreDraft(id: string): Promise<void> {
   await restoreDrafts([id]);
+}
+
+/**
+ * Devolve um rascunho APROVADO para revisão (UI-35): `APPROVED → PENDING`,
+ * limpa `approvedAt` e desativa o exemplo-ouro gravado por essa aprovação
+ * (best-effort, nunca bloqueia). Os arquivos já exportados ficam no disco até
+ * uma nova aprovação sobrescrevê-los — nada é removido daqui. Permite editar
+ * o conteúdo (o editor só aceita `PENDING`) e, se for o caso, aprovar de novo.
+ */
+export async function returnDraftToReview(id: string): Promise<void> {
+  const detail = await loadOrThrow(id);
+  const status = nextStatus(detail.draft.status, "returnToReview");
+  await updateDraftStatus(id, status, decisionFields(status, new Date()));
+  try {
+    await deactivateApprovedLessons([id]);
+  } catch (err) {
+    logger.warn({ err, id }, "Falha ao desativar exemplo-ouro (best-effort)");
+  }
+  logger.info({ draftId: id }, "Rascunho aprovado devolvido para revisão");
 }
 
 export interface DeleteDeps {

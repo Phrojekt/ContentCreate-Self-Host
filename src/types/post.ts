@@ -107,6 +107,18 @@ export interface PostImage {
   format: PostFormat;
 }
 
+/**
+ * Saída vetorial do renderer (DEC-029 — exportação em outros formatos).
+ * `svg` é o SVG gerado pelo Satori antes de rasterizar — a base da exportação
+ * editável (SVG abre como vetor no Figma/Illustrator). `pixels` é o RGBA
+ * cru do PNG já rasterizado (sem reencode), usado para a camada de fundo do
+ * PSD sem precisar de `canvas`/`node-canvas`.
+ */
+export interface PostVector extends PostImage {
+  svg: string;
+  pixels: Buffer;
+}
+
 /** Pacote final do Bloco 3: imagem(ns) + legenda + hashtags, pronto p/ revisão. */
 export interface PostPackage {
   /** 1 imagem (post único) ou até 10 (carrossel). */
@@ -127,4 +139,10 @@ export interface RenderOptions {
 export interface PostRenderer {
   readonly id: string;
   render(data: PostData, options?: RenderOptions): Promise<PostImage>;
+  /**
+   * Variante vetorial, para exportação em outros formatos (SVG/PDF/PSD —
+   * DEC-029). Opcional: ausente → só PNG (exportação multi-formato fica fora
+   * do ar para esse renderer, sem quebrar nada que já existe).
+   */
+  renderVector?(data: PostData, options?: RenderOptions): Promise<PostVector>;
 }

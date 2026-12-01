@@ -265,6 +265,21 @@ export async function deactivateRejectedLessons(
   `;
 }
 
+/**
+ * Desativa (nunca apaga — DEC-020) os exemplos-ouro de aprovação de um
+ * rascunho. Usada ao devolver um aprovado à revisão (UI-35): o exemplo não
+ * vale mais até uma nova aprovação gravar outro.
+ */
+export async function deactivateApprovedLessons(
+  draftIds: string[],
+): Promise<number> {
+  if (draftIds.length === 0) return 0;
+  return prisma.$executeRaw`
+    UPDATE "MemoryEntry" SET "active" = false, "updatedAt" = now()
+    WHERE "draftId" IN (${Prisma.join(draftIds)}) AND "source" = 'FEEDBACK_APPROVED' AND "active" = true
+  `;
+}
+
 /** Entrada de memória para a UI (sem a coluna `embedding`). */
 export interface MemoryListItem {
   id: string;

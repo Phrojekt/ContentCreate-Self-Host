@@ -64,9 +64,27 @@ describe("UI-11/UI-12 — restaurar e campos de decisão", () => {
       rejectionNote: null,
     });
     expect(decisionFields("PENDING", now)).toEqual({
+      approvedAt: null,
       rejectedAt: null,
       rejectionReason: null,
       rejectionNote: null,
     });
+  });
+});
+
+describe("UI-35 — devolver aprovação para revisão", () => {
+  it("APPROVED → PENDING ao devolver para revisão", () => {
+    expect(nextStatus("APPROVED", "returnToReview")).toBe("PENDING");
+  });
+
+  it("returnToReview só vale para APPROVED (409 nos demais)", () => {
+    for (const s of ["PENDING", "REJECTED", "PUBLISHED"] as const) {
+      expect(() => nextStatus(s, "returnToReview")).toThrow(/inválida/);
+    }
+  });
+
+  it("decisionFields limpa approvedAt ao devolver para PENDING", () => {
+    const now = new Date("2026-11-18T10:00:00Z");
+    expect(decisionFields("PENDING", now).approvedAt).toBeNull();
   });
 });

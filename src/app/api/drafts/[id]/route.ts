@@ -18,12 +18,14 @@ import {
   markDraftPublished,
   rejectDraft,
   restoreDraft,
+  returnDraftToReview,
 } from "@/services/publishing";
 
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve") }),
   z.object({ action: z.literal("publish") }),
   z.object({ action: z.literal("restore") }),
+  z.object({ action: z.literal("returnToReview") }),
   z.object({
     action: z.literal("reject"),
     reason: z.enum(REJECTION_REASON_CODES).optional(),
@@ -68,6 +70,9 @@ export async function POST(
         return NextResponse.json({ ok: true });
       case "restore":
         await restoreDraft(id);
+        return NextResponse.json({ ok: true });
+      case "returnToReview":
+        await returnDraftToReview(id);
         return NextResponse.json({ ok: true });
       case "publish":
         await markDraftPublished(id);

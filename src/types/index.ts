@@ -16,6 +16,7 @@ export type {
   PostData,
   PostImage,
   PostPackage,
+  PostVector,
   RenderOptions,
   PostRenderer,
   RenderTheme,

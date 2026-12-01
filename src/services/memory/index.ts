@@ -1,6 +1,7 @@
 // Barrel do módulo de memória de alinhamento (RAG — DEC-017/DEC-020/DEC-021).
 export {
   buildRejectedLessonContent,
+  deactivateApprovedLessons,
   deactivateRejectedLessons,
   listMemoryEntries,
   setMemoryEntryActive,

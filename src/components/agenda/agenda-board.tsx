@@ -139,16 +139,21 @@ export function AgendaBoard({
                       >
                         Copiar legenda
                       </button>
+                      <Link
+                        href={`/revisao/${item.id}/editar`}
+                        className={`${btn} inline-flex items-center justify-center`}
+                      >
+                        Editar
+                      </Link>
                       <button
                         type="button"
                         aria-expanded={openFiles === item.id}
-                        disabled={item.files.length === 0}
                         onClick={() =>
                           setOpenFiles((v) => (v === item.id ? null : item.id))
                         }
                         className={btn}
                       >
-                        Baixar imagens
+                        Exportar
                       </button>
                       <button
                         type="button"
@@ -160,18 +165,45 @@ export function AgendaBoard({
                       </button>
                     </div>
                     {openFiles === item.id && (
-                      <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-[13px]">
-                        {item.files.map((f) => (
-                          <li key={f}>
+                      <div className="flex flex-col gap-1.5 text-[13px]">
+                        {item.files.length > 0 && (
+                          <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
+                            {item.files.map((f) => (
+                              <li key={f}>
+                                <a
+                                  href={`/api/drafts/${item.id}/files/${f}`}
+                                  download
+                                >
+                                  {f} (PNG)
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
+                          <li>
                             <a
-                              href={`/api/drafts/${item.id}/files/${f}`}
-                              download
+                              href={`/api/drafts/${item.id}/export?format=svg`}
                             >
-                              {f}
+                              SVG (Figma/Illustrator)
                             </a>
                           </li>
-                        ))}
-                      </ul>
+                          <li>
+                            <a
+                              href={`/api/drafts/${item.id}/export?format=pdf`}
+                            >
+                              PDF
+                            </a>
+                          </li>
+                          <li>
+                            <a
+                              href={`/api/drafts/${item.id}/export?format=psd`}
+                            >
+                              PSD (Photoshop)
+                            </a>
+                          </li>
+                        </ul>
+                      </div>
                     )}
                   </div>
                 </div>
