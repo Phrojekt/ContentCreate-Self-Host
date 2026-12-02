@@ -12,6 +12,7 @@ import type { NewsItem } from "@/types";
 import { computeContentTarget } from "./content-target";
 import type { LlmOutput, LlmProvider } from "./llm-provider";
 import { canComplete, repairLanguage } from "./language-repair";
+import { dropRepeatedSlides } from "./repetition-check";
 import { scoreOutput, type ScoreResult } from "./quality-scorer";
 
 export interface AgenticRagDeps {
@@ -123,6 +124,20 @@ export class AgenticRagProvider implements LlmProvider {
         ? { ...item, learnedGuidance: guidance }
         : item;
       let output = await this.inner.summarize(enrichedItem);
+      // Slides que repetem a mesma informação saem antes de avaliar (DEC-033):
+      // o leitor nunca vê duas páginas iguais, mesmo que o modelo insista.
+      const tidy = dropRepeatedSlides(
+        output.slides ?? [],
+        target.minSlideCount,
+        output.shortTitle,
+      );
+      if (tidy.dropped > 0) {
+        logger.info(
+          { dropped: tidy.dropped, before: output.slides?.length ?? 0 },
+          "Agentic RAG: slides repetidos removidos",
+        );
+        output = { ...output, slides: tidy.slides };
+      }
       let score = scoreOutput(output, target, handle, sourceText, yearContext);
 
       // R0 (DEC-031): inglês vazando → traduz só os campos afetados com o

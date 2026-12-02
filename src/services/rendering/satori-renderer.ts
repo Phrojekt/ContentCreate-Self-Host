@@ -239,11 +239,13 @@ export class SatoriRenderer implements PostRenderer {
       { url: data.backgroundImageUrl },
       "Imagem de fundo indisponível — usando fundo sólido",
     );
-    return {
-      shortTitle: data.shortTitle,
-      sourceCredit: data.sourceCredit,
-      date: data.date,
-    };
+    // Tira SÓ a imagem. Antes devolvia um objeto novo com título/fonte/data e
+    // perdia todo o resto (estilo, categoria, teaser, contador): a capa de
+    // notícia com foto webp/avif sempre saía no estilo Terminal, sem cor da
+    // categoria — "a capa não troca de template, só os slides seguintes".
+    const { backgroundImageUrl: _dropped, ...rest } = data;
+    void _dropped;
+    return rest;
   }
 
   private async fetchImageAsDataUri(url: string): Promise<string | null> {

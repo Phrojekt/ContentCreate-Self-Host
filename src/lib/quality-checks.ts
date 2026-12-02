@@ -31,6 +31,18 @@ const CRITERIA: { key: string; label: string; max: number; ok: string }[] = [
     ok: "arquétipos variados ao longo do carrossel",
   },
   {
+    key: "factGuard",
+    label: "Números",
+    max: 10,
+    ok: "quantidades e unidades iguais às da matéria",
+  },
+  {
+    key: "repetition",
+    label: "Sem repetição",
+    max: 10,
+    ok: "cada slide traz uma informação nova",
+  },
+  {
     key: "yearGuard",
     label: "Datas e anos",
     max: 10,
@@ -78,13 +90,15 @@ const CRITERIA: { key: string; label: string; max: number; ok: string }[] = [
 const MATCH: Record<string, RegExp> = {
   language: /ingl[eê]s|idioma|english/i,
   clarity: /^Clareza/,
-  yearGuard: /^Ano/,
+  yearGuard: /^Ano\b/,
+  factGuard: /^Número trocado/,
+  repetition: /^Repetição/,
   originality: /c[oó]pia|literal|original/i,
   archetypeVariety: /arqu[eé]tipo/i,
   lastSlide: /[uú]ltimo slide|cta|pergunta/i,
   bodyLength: /^(?!Clareza).*(body|par[aá]grafo|curto|longo|caracteres)/i,
   leadQuality: /^(?!Clareza).*lead/i,
-  slideCount: /slides? \(|quantidade|n[uú]mero de slides/i,
+  slideCount: /^Slides:/,
   caption: /^(?!Clareza).*(caption|legenda|fonte)/i,
 };
 

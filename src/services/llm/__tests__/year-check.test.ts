@@ -54,6 +54,7 @@ describe("scoreOutput — guarda de anos (DEC-032)", () => {
   const target: ContentTarget = {
     tier: "medium",
     slideCount: 2,
+    minSlideCount: 2,
     minWordsPerSlide: 10,
     maxWordsPerSlide: 60,
     captionSentences: { min: 2, max: 4 },

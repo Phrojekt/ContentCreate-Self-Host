@@ -256,6 +256,12 @@ export function buildPrompt(
   const target = computeContentTarget(fullText.length);
   const sourceText = fullText.slice(0, MAX_SOURCE_CHARS);
   const { handle, niche, networkLabel } = profile;
+  // Faixa de slides (DEC-033): teto, não meta — "EXATAMENTE" só quando min = máx.
+  const minSlides = Math.min(target.minSlideCount, target.slideCount);
+  const slideRange =
+    minSlides === target.slideCount
+      ? `EXATAMENTE ${target.slideCount}`
+      : `DE ${minSlides} A ${target.slideCount}`;
 
   const contentWarning =
     target.tier === "limited"
@@ -284,7 +290,7 @@ Sua voz é sóbria: informa, não vende. Zero superlativo vazio — nunca "revol
 Quando menciona algo técnico, você ancora em uma referência concreta — não para simplificar demais, mas porque qualquer pessoa inteligente entende melhor com um exemplo tangível. Você pode emitir julgamentos de relevância desde que baseados no texto. Você NUNCA condescende, NUNCA exagera com adjetivos vazios, NUNCA inventa dados.
 
 ════════════════════════════════════════
-TAREFA: transforme a notícia em um carrossel ${networkLabel} com EXATAMENTE ${target.slideCount} slides de corpo (+ a capa no campo shortTitle).${contentWarning}
+TAREFA: transforme a notícia em um carrossel ${networkLabel} com ${slideRange} slides de corpo (+ a capa no campo shortTitle) — use QUANTOS OS FATOS SUSTENTAREM. Carrossel curto e denso vale mais que longo e repetido.${contentWarning}
 ════════════════════════════════════════
 
 CONTEXTO TEMPORAL (leia antes de escrever):
@@ -324,7 +330,7 @@ R2. REESCRITA EDITORIAL, NÃO PARÁFRASE — o objetivo NÃO é "dizer a mesma c
     "Depois de meses de teste fechado, a novidade chega ao público — e muda o cálculo de quem hoje
     paga por uma ferramenta concorrente" (mesmo fato, ângulo e construção completamente diferentes).
 R3. LEAD ESPECÍFICO — o lead nunca copia o nome do slot ("Causa e Contexto", "Fato Central") NEM os exemplos de estilo do arco abaixo (são fictícios, só ilustram o padrão). Um lead genérico o bastante para caber em QUALQUER notícia de ${niche} está ERRADO — ele deve conter uma palavra ou ideia que só existe NESTA notícia (um nome, um verbo de ação concreto, o objeto específico do fato).
-R4. BODY MÍNIMO ${target.minWordsPerSlide} PALAVRAS — slides com body curto serão descartados. Desenvolva o argumento completo; não apenas enuncie o fato.
+R4. BODY MÍNIMO ${target.minWordsPerSlide} PALAVRAS — desenvolva o argumento completo (fato + causa + consequência); não apenas enuncie o fato. Nunca alcance o mínimo repetindo o que já foi dito: complete com contexto NOVO da matéria.
 R5. SLIDE FINAL OBRIGATÓRIO — o último slide DEVE conter: (1) pergunta que force posição real + (2) o CTA exato: "Siga ${handle} para não perder o que vale a sua atenção em ${niche}."
 R6. EXPLIQUE, NÃO ENUNCIE — escreva como um bom professor: simples, mas completo. Todo body segue
     a ordem O QUÊ (o fato, com quem fez) → POR QUÊ ou COMO (a causa ou o mecanismo) → E DAÍ (o que
@@ -345,6 +351,7 @@ R6. EXPLIQUE, NÃO ENUNCIE — escreva como um bom professor: simples, mas compl
     estoque baixa — ou seja, sobra menos pão no fim do dia e o dono para de jogar dinheiro fora."
     Teste final: alguém de fora da área lê SÓ este slide e entende o que aconteceu e por que importa?
 R7. ANOS E DATAS — só escreva um ano (2023, 2024, 2025…) se ele aparecer LITERALMENTE no texto da notícia abaixo. Nunca suponha o ano atual: "este ano" é ${now.getFullYear()}, e o fato central desta notícia é de ${item.publishedAt.getFullYear()}. Para dizer que algo é novo, use "hoje", "nesta semana", "agora" — não um ano. Um ano antigo só entra quando a própria matéria o cita (ex.: "o processo começou em 2024").
+R8. UM FATO NOVO POR SLIDE — cada slide acrescenta informação que ainda não apareceu. PROIBIDO repetir um fato, número, data, citação ou frase de um slide anterior com outras palavras para "encher" o carrossel. Antes de escrever um slide, pergunte: o que este slide diz que os anteriores não disseram? Se a resposta for "nada", não escreva o slide. Quantidades são copiadas EXATAMENTE como estão na matéria: "seis semanas" é "6 semanas", nunca "6 meses"; "million" é milhão, "billion" é bilhão.
 ${learnedGuidanceSection}
 ════ ARCO NARRATIVO — siga esta ordem ════
 ${buildNarrativeArc(target.slideCount, handle, niche)}
@@ -379,7 +386,7 @@ NUNCA invente percentagens ou benchmarks ("94%", "87%", "90%") que não apareça
   RUIM: "O segredo que ninguém te contou sobre essa IA" (curiosity gap vazio — o carrossel
         não tem segredo nenhum; promete e não cumpre)
 
-▸ slides — EXATAMENTE ${target.slideCount} objetos, um por slot do arco:
+▸ slides — ${slideRange} objetos, um por slot do arco (se os fatos acabarem, junte ou pule slots do meio; o último é sempre o FECHAMENTO):
 
   Campos obrigatórios em todo slide:
   • "slideType" — arquétipo: "context" | "stat" | "comparison" | "quote" | "closing"
@@ -453,7 +460,9 @@ ${corroboratingSourcesSection}
 ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ R0: Todo o texto está em Português Brasileiro — incluindo "quote.text" e qualquer trecho vindo de fontes correlatas em inglês? Nenhuma palavra em inglês sobrou sem tradução?
 □ R0: Reli o shortTitle e cada gancho procurando verbos ou substantivos em inglês copiados da manchete da fonte? A citação está 100% em português?
-□ Tenho EXATAMENTE ${target.slideCount} slides?
+□ Tenho ${slideRange} slides, e cada um traz um fato NOVO? (R8)
+□ R8: nenhum fato, número, data ou frase aparece em dois slides? O fechamento sintetiza em UMA frase sem repetir números?
+□ R1: toda quantidade (dias, semanas, meses, anos, milhões, bilhões) tem o MESMO número e a MESMA unidade da matéria?
 □ Cada body tem PELO MENOS ${target.minWordsPerSlide} palavras? (R4)
 □ Nenhum lead copia o nome do slot, o shortTitle ou os exemplos de estilo? (R3)
 □ O último slide tem slideType "closing", eyebrow "RESUMO", a pergunta real E o CTA "Siga ${handle}..."? (R5)

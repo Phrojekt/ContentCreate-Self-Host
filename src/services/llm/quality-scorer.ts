@@ -3,6 +3,8 @@ import { clarityIssues } from "./clarity-check";
 import { englishLeak, type LeakKind } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
 import { unsupportedYears, type YearContext } from "./year-check";
+import { quantityMismatches } from "./fact-check";
+import { repeatedSlidePairs } from "./repetition-check";
 import type { ContentTarget } from "./content-target";
 import type { LlmOutput } from "./llm-provider";
 import type { SlideContent } from "@/types";
@@ -30,6 +32,16 @@ export interface ScoreBreakdown {
    * abaixo do piso (teto 85) para o loop regenerar com o feedback.
    */
   yearGuard: number;
+  /**
+   * 10 pts (DEC-033) — PENALIDADE: slides que repetem a mesma informação
+   * (−5 por par, teto 85 se houver qualquer um).
+   */
+  repetition: number;
+  /**
+   * 10 pts (R1, DEC-033) — PENALIDADE: número da matéria com a unidade trocada
+   * ("seis semanas" → "6 meses"). Teto 70: é erro de fato.
+   */
+  factGuard: number;
 }
 
 export interface ScoreResult {
@@ -173,12 +185,15 @@ export function scoreOutput(
   let hardCap = 100;
 
   // ─── 1. Contagem de slides (15 pts) ───────────────────────────────────────
+  // Faixa, não número exato (DEC-033): o modelo usa os slides que os fatos
+  // sustentam — cobrar um total fixo era o que empurrava para o enchimento.
   let slideCount = 0;
-  if (slides.length === target.slideCount) {
+  const minSlides = Math.min(target.minSlideCount, target.slideCount);
+  if (slides.length >= minSlides && slides.length <= target.slideCount) {
     slideCount = 15;
   } else {
     violations.push(
-      `Slides: esperado ${target.slideCount}, obtido ${slides.length}`,
+      `Slides: esperado de ${minSlides} a ${target.slideCount}, obtido ${slides.length}`,
     );
   }
 
@@ -388,6 +403,41 @@ export function scoreOutput(
     }
   }
 
+  // ─── 13. Repetição entre slides (DEC-033) ──────────────────────────────────
+  let repetition = 10;
+  const repeated = repeatedSlidePairs(slides, output.shortTitle ?? "");
+  if (repeated.length > 0) {
+    repetition = Math.max(0, 10 - repeated.length * 5);
+    hardCap = Math.min(hardCap, 85);
+    violations.push(
+      `Repetição: ${repeated
+        .map(
+          (p) => `slides ${p.a + 1} e ${p.b + 1} ("${p.shared.join('", "')}")`,
+        )
+        .join(
+          "; ",
+        )} dizem a mesma coisa — cada slide traz um fato NOVO; se os fatos acabarem, use menos slides`,
+    );
+  }
+
+  // ─── 14. Unidade trocada (R1, DEC-033) — só com texto-fonte ─────────────────
+  let factGuard = 10;
+  if (sourceText) {
+    const postText = textUnits.map((u) => u.text).join("\n");
+    const swapped = quantityMismatches(postText, sourceText);
+    if (swapped.length > 0) {
+      factGuard = 0;
+      hardCap = Math.min(hardCap, 70);
+      violations.push(
+        `Número trocado (R1): ${swapped
+          .map((m) => `"${m.post}" — a matéria diz "${m.source}"`)
+          .join(
+            "; ",
+          )} — copie a quantidade e a unidade exatamente como estão no texto`,
+      );
+    }
+  }
+
   const rawTotal =
     slideCount +
     leadQuality +
@@ -400,7 +450,9 @@ export function scoreOutput(
     originality +
     archetypeVariety +
     (clarity - 10) +
-    (yearGuard - 10);
+    (yearGuard - 10) +
+    (repetition - 10) +
+    (factGuard - 10);
   const total = Math.min(100, hardCap, rawTotal);
 
   return {
@@ -419,6 +471,8 @@ export function scoreOutput(
       archetypeVariety,
       clarity,
       yearGuard,
+      repetition,
+      factGuard,
     },
     violations,
   };
