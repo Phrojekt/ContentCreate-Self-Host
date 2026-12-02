@@ -1,3 +1,5 @@
+import type { TemplateStyle } from "./post";
+
 /** Status do ciclo de vida de um rascunho (humano no loop — DEC-011). */
 export type DraftStatus = "PENDING" | "APPROVED" | "REJECTED" | "PUBLISHED";
 
@@ -75,4 +77,6 @@ export interface Draft {
   publishedAt?: Date | null;
   /** Última edição humana do conteúdo (UI-32). */
   editedAt?: Date | null;
+  /** Estilo visual do rascunho (DEC-030). null/ausente → padrão da Marca. */
+  templateStyle?: TemplateStyle | null;
 }

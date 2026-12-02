@@ -11,8 +11,19 @@ import {
   weekDays,
   weekLabel,
 } from "@/lib/week";
-import { listExportedFiles, outputDir } from "@/services/publishing";
-import { listReviewQueue } from "@/services/storage/draft-store";
+import { DIMENSIONS } from "@/constants/rendering";
+import { postLookOf } from "@/lib/settings-schema";
+import {
+  buildDraftSlides,
+  listExportedFiles,
+  outputDir,
+  resolveFormat,
+} from "@/services/publishing";
+import { getEffectiveSettings } from "@/services/settings/settings-store";
+import {
+  getDraftDetail,
+  listReviewQueue,
+} from "@/services/storage/draft-store";
 
 export const dynamic = "force-dynamic";
 
@@ -38,12 +49,18 @@ export default async function AgendaPage({
   ]);
 
   const out = outputDir();
+  const settings = await getEffectiveSettings();
+  const look = postLookOf(settings);
   const ready: ReadyItem[] = await Promise.all(
     approved
       .map((d) => ({ d, at: d.approvedAt ?? d.updatedAt }))
       .sort((a, b) => b.at.getTime() - a.at.getTime())
       .map(async ({ d, at }) => {
         const files = await listExportedFiles(out, d.id);
+        const detail = await getDraftDetail(d.id);
+        const slides = detail
+          ? buildDraftSlides(detail, settings.categories, look)
+          : [];
         const cover = files.find((f) => f.endsWith(".png"));
         return {
           id: d.id,
@@ -52,6 +69,8 @@ export default async function AgendaPage({
           approvedAge: formatAge(at, now),
           captionText: `${d.caption}\n\n${d.hashtags.map((h) => `#${h}`).join(" ")}\n`,
           files,
+          totalSlides: Math.max(1, slides.length),
+          style: slides[0]?.style ?? settings.design.style,
           coverUrl: cover
             ? `/api/drafts/${d.id}/files/${cover}`
             : `/api/drafts/${d.id}/preview`,
@@ -96,6 +115,8 @@ export default async function AgendaPage({
       prevWeek={toIsoDay(prev)}
       nextWeek={toIsoDay(next)}
       publishedThisWeek={publishedThisWeek}
+      width={DIMENSIONS[resolveFormat()].width}
+      height={DIMENSIONS[resolveFormat()].height}
     />
   );
 }

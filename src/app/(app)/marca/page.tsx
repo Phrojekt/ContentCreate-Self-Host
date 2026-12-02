@@ -1,6 +1,7 @@
 import { projectConfig } from "@config/project.config";
 
 import { IdentityEditor } from "@/components/settings/identity-editor";
+import { StyleEditor } from "@/components/settings/style-editor";
 import { DIMENSIONS } from "@/constants/rendering";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 
@@ -36,6 +37,11 @@ const RULES = [
     "Slides desenvolvem o argumento, não só enunciam o fato.",
   ],
   ["R5", "Fechamento", "Último slide com pergunta real e o CTA da marca."],
+  [
+    "R6",
+    "Explicar, não enunciar",
+    "Frases completas e ligadas por conectivos: o quê, por quê ou como, e o que muda para o leitor.",
+  ],
 ] as const;
 
 /** Identidade editável (DEC-027): perfil, rede, nicho e cores no banco. */
@@ -53,10 +59,16 @@ export default async function MarcaPage() {
           </h1>
           <p className="m-0 max-w-[720px] text-sm leading-normal text-muted">
             Como o perfil se apresenta e como o post se parece. As mudanças
-            valem para as próximas prévias, exportações e rodadas — o layout dos
-            slides é fixo; aqui você muda nome, perfil, tema e cores.
+            valem para as próximas prévias, exportações e rodadas: aqui você
+            escolhe o estilo visual padrão e muda nome, perfil, tema e cores.
           </p>
         </header>
+
+        <StyleEditor
+          initial={settings.design.style}
+          width={dims.width}
+          height={dims.height}
+        />
 
         <IdentityEditor initial={settings} />
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DraftEditor } from "@/components/editor/draft-editor";
+import { ReturnToReviewButton } from "@/components/editor/return-to-review-button";
 import { DIMENSIONS } from "@/constants/rendering";
 import { resolveCategory } from "@/lib/categories";
 import { formatDateTime } from "@/lib/format";
@@ -11,6 +12,7 @@ import {
   normalizeArchetypes,
   resolveFormat,
 } from "@/services/publishing";
+import { postLookOf } from "@/lib/settings-schema";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 import { getDraftDetail } from "@/services/storage/draft-store";
 
@@ -24,6 +26,26 @@ export default async function EditarPage({
   const { id } = await params;
   const detail = await getDraftDetail(id);
   if (!detail) notFound();
+
+  if (detail.draft.status === "APPROVED") {
+    return (
+      <main className="px-5 pt-7 md:px-10">
+        <div className="mx-auto flex max-w-[720px] flex-col gap-3 rounded-2xl border border-line bg-surface p-6">
+          <h1 className="m-0 text-xl font-bold">
+            Este rascunho já foi aprovado
+          </h1>
+          <p className="m-0 text-sm text-muted">
+            Para editar o conteúdo, devolva primeiro para a revisão — ele volta
+            a ficar pendente e precisa ser aprovado de novo depois.
+          </p>
+          <ReturnToReviewButton id={id} />
+          <Link href="/agenda" className="text-sm font-medium">
+            Voltar à Agenda
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
   if (detail.draft.status !== "PENDING") {
     return (
@@ -44,8 +66,10 @@ export default async function EditarPage({
   }
 
   const format = resolveFormat();
-  const { categories } = await getEffectiveSettings();
-  const variant = buildDraftSlides(detail, categories)[0]?.variant ?? "default";
+  const settings = await getEffectiveSettings();
+  const { categories } = settings;
+  const cover = buildDraftSlides(detail, categories, postLookOf(settings))[0];
+  const variant = cover?.variant ?? "default";
   const category = resolveCategory(categories, variant);
   // O carrossel só usa os slides do LLM quando eles existem; sem eles, o corpo
   // sai da legenda (não há slides para editar um a um).
@@ -72,6 +96,8 @@ export default async function EditarPage({
       accent={category.accent}
       width={DIMENSIONS[format].width}
       height={DIMENSIONS[format].height}
+      initialStyle={detail.draft.templateStyle ?? null}
+      defaultStyle={settings.design.style}
     />
   );
 }

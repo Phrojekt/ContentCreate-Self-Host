@@ -144,3 +144,33 @@ export function extractPageMeta(html: string): {
     imageUrl: image && /^https?:\/\//i.test(image) ? image : null,
   };
 }
+
+/**
+ * Data de publicação lida na PRÓPRIA página (DEC-032): meta
+ * `article:published_time` (e variantes) → JSON-LD `datePublished` → primeiro
+ * `<time datetime>`. Serve para barrar matéria antiga que o feed republica com
+ * data nova. Função pura; `null` se a página não informa uma data válida.
+ */
+export function extractPublishedDate(html: string): Date | null {
+  const candidates: (string | null)[] = [
+    metaContent(html, "article:published_time"),
+    metaContent(html, "og:article:published_time"),
+    metaContent(html, "datePublished"),
+    metaContent(html, "pubdate"),
+    /"datePublished"\s*:\s*"([^"]+)"/i.exec(html)?.[1] ?? null,
+    /<time[^>]+datetime=["']([^"']+)["']/i.exec(html)?.[1] ?? null,
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const d = new Date(raw);
+    // Datas sem sentido (epoch, ano 0001, futuro distante) não valem.
+    if (
+      !Number.isNaN(d.getTime()) &&
+      d.getFullYear() >= 2000 &&
+      d.getTime() < Date.now() + 2 * 86_400_000
+    ) {
+      return d;
+    }
+  }
+  return null;
+}

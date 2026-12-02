@@ -1,4 +1,5 @@
 import { projectConfig } from "@config/project.config";
+import { postLookOf } from "@/lib/settings-schema";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -18,12 +19,14 @@ import {
   markDraftPublished,
   rejectDraft,
   restoreDraft,
+  returnDraftToReview,
 } from "@/services/publishing";
 
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve") }),
   z.object({ action: z.literal("publish") }),
   z.object({ action: z.literal("restore") }),
+  z.object({ action: z.literal("returnToReview") }),
   z.object({
     action: z.literal("reject"),
     reason: z.enum(REJECTION_REASON_CODES).optional(),
@@ -45,7 +48,8 @@ export async function POST(
   try {
     const { id } = await context.params;
     const body = bodySchema.parse(await request.json());
-    const { categories } = await getEffectiveSettings();
+    const settings = await getEffectiveSettings();
+    const { categories } = settings;
 
     switch (body.action) {
       case "approve": {
@@ -54,6 +58,7 @@ export async function POST(
           publisher: buildDefaultPublisher(),
           embedder: buildFeedbackEmbedder(),
           categories,
+          look: postLookOf(settings),
         });
         return NextResponse.json({ ok: true, result });
       }
@@ -68,6 +73,9 @@ export async function POST(
         return NextResponse.json({ ok: true });
       case "restore":
         await restoreDraft(id);
+        return NextResponse.json({ ok: true });
+      case "returnToReview":
+        await returnDraftToReview(id);
         return NextResponse.json({ ok: true });
       case "publish":
         await markDraftPublished(id);

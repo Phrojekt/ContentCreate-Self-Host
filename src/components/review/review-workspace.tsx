@@ -8,8 +8,10 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconEdit,
+  IconDownload,
   IconExternal,
 } from "@/components/ui/icons";
+import { ExportDialog } from "@/components/export/export-dialog";
 import { callApi, isTypingTarget } from "@/components/ui/client-api";
 import { Toast, useToast } from "@/components/ui/toast";
 import {
@@ -23,7 +25,10 @@ import {
 } from "@/constants/quality";
 import type { QualityCheck } from "@/lib/quality-checks";
 import { SLIDE_TYPE_LABEL, type ReviewTab } from "@/constants/ui";
-import type { DraftStatus, SlideType } from "@/types";
+import { BusyLabel } from "@/components/ui/busy-label";
+import { StablePreview } from "@/components/ui/stable-preview";
+import { TEMPLATE_STYLES } from "@/constants/rendering";
+import type { DraftStatus, SlideType, TemplateStyle } from "@/types";
 
 export interface ReviewItem {
   id: string;
@@ -44,6 +49,11 @@ export interface ReviewItem {
 export interface SelectedDraft {
   id: string;
   variantLabel: string;
+  /** Estilo visual efetivo (DEC-030) e o padrão da Marca. */
+  style: TemplateStyle;
+  defaultStyle: TemplateStyle;
+  /** Só PENDING aceita troca de estilo (mesma regra da edição). */
+  editable: boolean;
   accent: string;
   width: number;
   height: number;
@@ -52,6 +62,9 @@ export interface SelectedDraft {
   checks: QualityCheck[] | null;
   attempts: number | null;
 }
+
+/** Rascunhos por página na fila (evita a lista gigante e a rolagem infinita). */
+const QUEUE_PAGE_SIZE = 8;
 
 const TABS: { key: ReviewTab; label: string }[] = [
   { key: "pendentes", label: "Pendentes" },
@@ -146,19 +159,30 @@ export function ReviewWorkspace({
   lowCount: number;
 }) {
   const router = useRouter();
-  const [, startTransition] = useTransition();
+  // `navigating` cobre o intervalo entre a resposta da API e a nova lista
+  // chegar: sem ele os botões do rascunho já decidido voltavam a ficar
+  // clicáveis (e trocavam de forma) por um instante antes de sumir.
+  const [navigating, startTransition] = useTransition();
   const { toast, show, hide } = useToast();
   const [busy, setBusy] = useState<Busy>(null);
+  const [styleBusy, setStyleBusy] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [previewVersion, setPreviewVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [slide, setSlide] = useState(1);
   const [showDetails, setShowDetails] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(selected?.id);
+  // Página da fila escolhida à mão. `null` = acompanha o rascunho selecionado
+  // (J/K, aprovar, descartar e o clique numa linha nunca deixam o item fora
+  // da página visível).
+  const [pageOverride, setPageOverride] = useState<number | null>(null);
 
   // Troca de rascunho → volta ao slide 1 (ajuste de estado durante o render,
   // padrão recomendado pelo React em vez de efeito).
   if (selected?.id !== selectedId) {
     setSelectedId(selected?.id);
+    setPageOverride(null);
     setSlide(1);
     setShowDetails(false);
     setError(null);
@@ -167,6 +191,14 @@ export function ReviewWorkspace({
   const index = items.findIndex((d) => d.id === selected?.id);
   const current = index >= 0 ? items[index] : undefined;
   const totalSlides = selected?.slides.length ?? 0;
+
+  const totalPages = Math.max(1, Math.ceil(items.length / QUEUE_PAGE_SIZE));
+  const page = Math.min(
+    pageOverride ?? (index >= 0 ? Math.floor(index / QUEUE_PAGE_SIZE) : 0),
+    totalPages - 1,
+  );
+  const pageStart = page * QUEUE_PAGE_SIZE;
+  const pageItems = items.slice(pageStart, pageStart + QUEUE_PAGE_SIZE);
 
   const go = useCallback(
     (id: string | undefined, refresh = false) => {
@@ -216,7 +248,7 @@ export function ReviewWorkspace({
 
   const act = useCallback(
     async (action: "approve" | "reject" | "publish", choice?: RejectChoice) => {
-      if (!current || busy) return;
+      if (!current || busy || navigating) return;
       const decided = current;
       setBusy(action);
       setError(null);
@@ -248,11 +280,38 @@ export function ReviewWorkspace({
         setBusy(null);
       }
     },
-    [busy, current, go, nextAfterCurrent, show, undoReject],
+    [busy, current, go, navigating, nextAfterCurrent, show, undoReject],
+  );
+
+  /** Troca rápida de estilo visual (DEC-030) — salva e recarrega a prévia. */
+  const changeStyle = useCallback(
+    async (next: TemplateStyle) => {
+      if (!selected || styleBusy) return;
+      setStyleBusy(true);
+      setError(null);
+      try {
+        await callApi(`/api/drafts/${selected.id}`, {
+          method: "PATCH",
+          body: {
+            templateStyle: next === selected.defaultStyle ? null : next,
+          },
+        });
+        setPreviewVersion((v) => v + 1);
+        startTransition(() => router.refresh());
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Falha ao trocar o estilo.",
+        );
+      } finally {
+        setStyleBusy(false);
+      }
+    },
+    [router, selected, styleBusy],
   );
 
   const canApprove = current?.status === "PENDING";
   const canPublish = current?.status === "APPROVED";
+  const locked = busy !== null || navigating;
 
   // Atalhos (UI-04): escopo desta tela; ignorados em campos de texto.
   useEffect(() => {
@@ -270,10 +329,10 @@ export function ReviewWorkspace({
       } else if (key === "a" && canApprove) {
         e.preventDefault();
         void act("approve");
-      } else if (key === "r" && current && !busy) {
+      } else if (key === "r" && current && !locked) {
         e.preventDefault();
         setRejectOpen(true);
-      } else if (key === "e" && canApprove && current && !busy) {
+      } else if (key === "e" && canApprove && current && !locked) {
         e.preventDefault();
         router.push(`/revisao/${current.id}/editar`);
       } else if (key === "arrowright") {
@@ -284,7 +343,7 @@ export function ReviewWorkspace({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [act, busy, canApprove, current, move, router, totalSlides]);
+  }, [act, canApprove, current, locked, move, router, totalSlides]);
 
   return (
     <main className="flex min-w-0 flex-col gap-5 px-5 pt-5 pb-40 md:px-8 md:pt-7 md:pb-10">
@@ -384,7 +443,44 @@ export function ReviewWorkspace({
             aria-label="Fila de rascunhos"
             className="hidden min-w-0 flex-col gap-1.5 md:row-span-2 md:flex xl:row-span-1"
           >
-            {items.map((d) => {
+            {totalPages > 1 && (
+              <nav
+                aria-label="Paginação da fila"
+                className="mb-1 flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-2 py-1.5"
+              >
+                <button
+                  type="button"
+                  aria-label="Página anterior"
+                  disabled={page <= 0}
+                  onClick={() => setPageOverride(page - 1)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 hover:bg-chip disabled:opacity-35"
+                >
+                  <IconChevronLeft size={16} />
+                </button>
+                <span
+                  className="text-center text-xs text-muted tabular-nums"
+                  aria-live="polite"
+                >
+                  <strong className="font-semibold text-ink">
+                    {pageStart + 1}–{pageStart + pageItems.length}
+                  </strong>{" "}
+                  de {items.length}
+                  <span className="block font-mono text-[11px]">
+                    página {page + 1}/{totalPages}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Próxima página"
+                  disabled={page >= totalPages - 1}
+                  onClick={() => setPageOverride(page + 1)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 hover:bg-chip disabled:opacity-35"
+                >
+                  <IconChevronRight size={16} />
+                </button>
+              </nav>
+            )}
+            {pageItems.map((d) => {
               const on = d.id === current?.id;
               return (
                 <Link
@@ -425,12 +521,36 @@ export function ReviewWorkspace({
               className="flex min-w-0 flex-col items-center gap-3 rounded-[18px] border border-line bg-surface p-3 md:gap-[18px] md:rounded-2xl md:p-6"
             >
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="font-mono text-xs tracking-[0.06em] text-muted">
+                <span className="min-w-0 truncate font-mono text-xs tracking-[0.06em] text-muted">
                   {selected.variantLabel} · {totalSlides}{" "}
                   {totalSlides === 1 ? "SLIDE" : "SLIDES"} · {selected.width}×
                   {selected.height}
                 </span>
-                <div className="flex gap-1">
+                <div className="flex flex-none items-center gap-1">
+                  <label className="sr-only" htmlFor="review-style">
+                    Estilo visual
+                  </label>
+                  <select
+                    id="review-style"
+                    value={selected.style}
+                    disabled={!selected.editable || styleBusy || locked}
+                    title={
+                      selected.editable
+                        ? "Estilo visual do post"
+                        : "Só rascunhos pendentes trocam de estilo"
+                    }
+                    onChange={(e) =>
+                      void changeStyle(e.target.value as TemplateStyle)
+                    }
+                    className="mr-1 h-10 w-[128px] rounded-[9px] border border-line bg-surface px-2 text-[13px] font-medium text-ink disabled:opacity-60"
+                  >
+                    {TEMPLATE_STYLES.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                        {s.id === selected.defaultStyle ? " (padrão)" : ""}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     aria-label="Slide anterior"
@@ -454,24 +574,22 @@ export function ReviewWorkspace({
                 </div>
               </div>
 
-              <div
-                className="w-full max-w-[400px] overflow-hidden rounded-xl bg-post-bg"
-                style={{
-                  aspectRatio: `${selected.width} / ${selected.height}`,
-                }}
+              <StablePreview
+                src={`/api/drafts/${selected.id}/preview?slide=${slide}&s=${selected.style}&v=${previewVersion}`}
+                alt={`Slide ${slide} de ${totalSlides}: ${current.shortTitle}`}
+                width={selected.width}
+                height={selected.height}
+                className="w-full max-w-[400px]"
+              />
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setExportOpen(true)}
+                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-line-field bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-surface-2"
               >
-                {/* PNG renderizado sob demanda pelo route handler — next/image
-                    não se aplica. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  key={`${selected.id}-${slide}`}
-                  src={`/api/drafts/${selected.id}/preview?slide=${slide}`}
-                  alt={`Slide ${slide} de ${totalSlides}: ${current.shortTitle}`}
-                  width={selected.width}
-                  height={selected.height}
-                  className="h-full w-full object-contain"
-                />
-              </div>
+                <IconDownload size={15} />
+                Exportar (PNG, PDF, SVG, PSD)
+              </button>
 
               {/* Tira de slides (desktop) */}
               <div className="hidden flex-wrap justify-center gap-2 md:flex">
@@ -640,8 +758,9 @@ export function ReviewWorkspace({
               )}
 
               <ActionButtons
-                className="hidden md:flex"
+                className="hidden md:grid"
                 busy={busy}
+                locked={locked}
                 canApprove={canApprove}
                 canPublish={canPublish}
                 onApprove={() => void act("approve")}
@@ -660,6 +779,7 @@ export function ReviewWorkspace({
           <ActionButtons
             mobile
             busy={busy}
+            locked={locked}
             canApprove={canApprove}
             canPublish={canPublish}
             onApprove={() => void act("approve")}
@@ -677,15 +797,42 @@ export function ReviewWorkspace({
         onCancel={() => setRejectOpen(false)}
         onConfirm={(choice) => void act("reject", choice)}
       />
+      {current && selected && exportOpen && (
+        <ExportDialog
+          open
+          onClose={() => setExportOpen(false)}
+          draftId={selected.id}
+          title={current.shortTitle}
+          captionText={`${current.caption}
+
+${current.hashtags.map((h) => `#${h}`).join(" ")}
+`}
+          totalSlides={totalSlides}
+          style={selected.style}
+          width={selected.width}
+          height={selected.height}
+        />
+      )}
       <Toast toast={toast} onClose={hide} />
     </main>
   );
 }
 
+/**
+ * Ações do rascunho em GRADE FIXA: a ação principal (Aprovar / Já postei)
+ * fica sempre no mesmo lugar e nada muda de largura ao clicar (os rótulos de
+ * carregamento usam `BusyLabel`). Antes era uma linha com `flex-wrap`: trocar
+ * "Aprovar" por "Exportando…" alterava as larguras e os botões pulavam de
+ * linha/posição logo depois do clique.
+ *
+ * Desktop: [ação principal — largura total] / [Editar | Descartar].
+ * Celular: [Descartar | Editar | ação principal], colunas fixas.
+ */
 function ActionButtons({
-  className = "flex",
+  className = "grid",
   mobile = false,
   busy,
+  locked,
   canApprove,
   canPublish,
   onApprove,
@@ -696,6 +843,8 @@ function ActionButtons({
   className?: string;
   mobile?: boolean;
   busy: Busy;
+  /** Ação em andamento OU navegando para o próximo rascunho. */
+  locked: boolean;
   canApprove: boolean;
   canPublish: boolean;
   onApprove: () => void;
@@ -704,52 +853,91 @@ function ActionButtons({
   editHref: string;
 }) {
   const h = mobile ? "h-[52px] rounded-[14px] text-[15px]" : "h-12 rounded-xl";
-  return (
-    <div className={`${className} flex-wrap gap-2`}>
-      <button
-        type="button"
-        disabled={busy !== null}
-        onClick={onReject}
-        className={`${h} flex flex-[1_1_110px] items-center justify-center gap-2 border border-discard-line bg-surface text-sm font-semibold text-discard disabled:opacity-50`}
+
+  const primary = canApprove ? (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={onApprove}
+      className={`${h} flex items-center justify-center gap-2 border-0 bg-approve text-sm font-semibold text-white disabled:opacity-60 ${
+        mobile ? "" : "col-span-2"
+      }`}
+    >
+      <BusyLabel
+        busy={busy === "approve"}
+        label={mobile ? "Aprovar" : "Aprovar e exportar"}
+        busyLabel="Exportando…"
+      />
+      {!mobile && <Kbd tone="light">A</Kbd>}
+    </button>
+  ) : canPublish ? (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={onPublish}
+      className={`${h} flex items-center justify-center gap-2 border-0 bg-accent text-sm font-semibold text-white disabled:opacity-60 ${
+        mobile ? "" : "col-span-2"
+      }`}
+    >
+      <BusyLabel
+        busy={busy === "publish"}
+        label="Já postei"
+        busyLabel="Salvando…"
+      />
+    </button>
+  ) : null;
+
+  const edit = canApprove ? (
+    <Link
+      href={editHref}
+      aria-label="Editar rascunho"
+      aria-disabled={locked}
+      tabIndex={locked ? -1 : undefined}
+      className={`${h} flex items-center justify-center gap-2 border border-line-field bg-surface text-sm font-semibold text-ink no-underline ${
+        locked ? "pointer-events-none opacity-50" : ""
+      }`}
+    >
+      {mobile ? <IconEdit size={18} /> : "Editar"}
+      {!mobile && <Kbd>E</Kbd>}
+    </Link>
+  ) : null;
+
+  const reject = (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={onReject}
+      className={`${h} flex items-center justify-center gap-2 border border-discard-line bg-surface text-sm font-semibold text-discard disabled:opacity-50 ${
+        !mobile && !edit ? "col-span-2" : ""
+      }`}
+    >
+      <BusyLabel
+        busy={busy === "reject"}
+        label="Descartar"
+        busyLabel="Descartando…"
+      />
+      {!mobile && <Kbd tone="discard">R</Kbd>}
+    </button>
+  );
+
+  if (mobile) {
+    return (
+      <div
+        className={`${className} gap-2 ${
+          edit ? "grid-cols-[1fr_52px_1.6fr]" : "grid-cols-[1fr_1.6fr]"
+        }`}
       >
-        {busy === "reject" ? "Descartando…" : "Descartar"}
-        {!mobile && <Kbd tone="discard">R</Kbd>}
-      </button>
-      {canApprove && (
-        <Link
-          href={editHref}
-          aria-label="Editar rascunho"
-          className={`${h} flex ${mobile ? "w-[52px] flex-none" : "flex-[1_1_100px]"} items-center justify-center gap-2 border border-line-field bg-surface text-sm font-semibold text-ink no-underline`}
-        >
-          {mobile ? <IconEdit size={18} /> : "Editar"}
-          {!mobile && <Kbd>E</Kbd>}
-        </Link>
-      )}
-      {canApprove && (
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={onApprove}
-          className={`${h} flex flex-[2_1_180px] items-center justify-center gap-2 border-0 bg-approve text-sm font-semibold text-white disabled:opacity-60`}
-        >
-          {busy === "approve"
-            ? "Exportando…"
-            : mobile
-              ? "Aprovar"
-              : "Aprovar e exportar"}
-          {!mobile && <Kbd tone="light">A</Kbd>}
-        </button>
-      )}
-      {canPublish && (
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={onPublish}
-          className={`${h} flex flex-[2_1_180px] items-center justify-center gap-2 border-0 bg-accent text-sm font-semibold text-white disabled:opacity-60`}
-        >
-          {busy === "publish" ? "Salvando…" : "Já postei"}
-        </button>
-      )}
+        {reject}
+        {edit}
+        {primary}
+      </div>
+    );
+  }
+  return (
+    <div className={`${className} grid-cols-2 gap-2`}>
+      {primary}
+      {edit}
+      {reject}
     </div>
   );
 }

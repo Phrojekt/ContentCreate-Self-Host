@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { callApi } from "@/components/ui/client-api";
 import { Toast, useToast } from "@/components/ui/toast";
 import type { AppSettingsData, FeedSetting } from "@/lib/settings-schema";
+import { BusyLabel } from "@/components/ui/busy-label";
 
 export interface FeedHealth {
   collected: number;
@@ -290,7 +291,11 @@ export function SourcesEditor({
             onClick={() => void save("feeds")}
             className={btnPrimary}
           >
-            {busy === "feeds" ? "Salvando…" : "Salvar fontes"}
+            <BusyLabel
+              busy={busy === "feeds"}
+              label="Salvar fontes"
+              busyLabel="Salvando…"
+            />
           </button>
         </div>
 
@@ -345,7 +350,11 @@ export function SourcesEditor({
                     onClick={() => void test(f.id, f.url, f.sourceName)}
                     className={btn}
                   >
-                    {t === "loading" ? "Testando…" : "Testar"}
+                    <BusyLabel
+                      busy={t === "loading"}
+                      label="Testar"
+                      busyLabel="Testando…"
+                    />
                   </button>
                   <button
                     type="button"
@@ -436,7 +445,11 @@ export function SourcesEditor({
               onClick={() => void test("__new", newUrl.trim(), newName.trim())}
               className={btn}
             >
-              {newTest === "loading" ? "Testando…" : "Testar"}
+              <BusyLabel
+                busy={newTest === "loading"}
+                label="Testar"
+                busyLabel="Testando…"
+              />
             </button>
             <button
               type="button"
@@ -475,7 +488,11 @@ export function SourcesEditor({
           onClick={() => void save("keywords")}
           className={btnPrimary}
         >
-          {busy === "keywords" ? "Salvando…" : "Salvar palavras"}
+          <BusyLabel
+            busy={busy === "keywords"}
+            label="Salvar palavras"
+            busyLabel="Salvando…"
+          />
         </button>
       </div>
       <div className="grid gap-5 md:grid-cols-2">

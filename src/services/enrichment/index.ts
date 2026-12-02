@@ -26,9 +26,18 @@ export async function enrichWithArticle(
   extractor: ArticleExtractor,
   item: NewsItem,
 ): Promise<NewsItem> {
-  const body = await extractor.extract(item.url);
+  let body: string | null;
+  let pageDate: Date | null = null;
+  if (extractor.extractWithDate) {
+    const page = await extractor.extractWithDate(item.url);
+    body = page?.body ?? null;
+    pageDate = page?.publishedAt ?? null;
+  } else {
+    body = await extractor.extract(item.url);
+  }
+  const base: NewsItem = pageDate ? { ...item, pageDate } : item;
   if (!body || body.length < item.summary.length * MIN_GAIN_RATIO) {
-    return item;
+    return base;
   }
   logger.info(
     {
@@ -38,5 +47,5 @@ export async function enrichWithArticle(
     },
     "Artigo lido (conteúdo enriquecido)",
   );
-  return { ...item, content: body };
+  return { ...base, content: body };
 }

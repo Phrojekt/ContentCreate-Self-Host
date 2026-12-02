@@ -1,10 +1,12 @@
 import type { Draft as DbDraft } from "@/generated/prisma/client";
+import { isTemplateStyle } from "@/constants/rendering";
 import { AppError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { parseSlideContentArray } from "@/lib/slide-content";
 import type { LlmOutput } from "@/services/llm/llm-provider";
 import type { DecisionFields } from "@/services/publishing/status";
 import type { Draft, DraftStatus, SlideContent } from "@/types/draft";
+import type { TemplateStyle } from "@/types/post";
 
 export interface SaveDraftInput {
   newsItemId: string;
@@ -61,6 +63,9 @@ function toDraft(record: DbDraft): Draft {
     rejectedAt: record.rejectedAt,
     publishedAt: record.publishedAt,
     editedAt: record.editedAt,
+    templateStyle: isTemplateStyle(record.templateStyle)
+      ? record.templateStyle
+      : null,
   };
 }
 
@@ -312,6 +317,8 @@ export interface DraftContentPatch {
   caption?: string;
   hashtags?: string[];
   slides?: SlideContent[];
+  /** Estilo visual (DEC-030); `null` volta ao padrão da Marca. */
+  templateStyle?: TemplateStyle | null;
 }
 
 /**
@@ -337,8 +344,38 @@ export async function updateDraftContent(
       ...(patch.slides !== undefined
         ? { slides: JSON.stringify(patch.slides) }
         : {}),
+      ...(patch.templateStyle !== undefined
+        ? { templateStyle: patch.templateStyle }
+        : {}),
       editedAt,
     },
   });
   return res.count > 0;
+}
+
+/**
+ * Regrava a nota do verificador (UI-21) de um rascunho — usado quando o texto
+ * é corrigido depois da geração (ex.: reparo de idioma, DEC-031) e a nota
+ * antiga deixou de descrever o conteúdo.
+ */
+export async function updateDraftQuality(
+  id: string,
+  quality: {
+    total: number;
+    breakdown: Record<string, number>;
+    violations: string[];
+    attempts: number;
+  },
+): Promise<void> {
+  await prisma.draft.update({
+    where: { id },
+    data: {
+      qualityScore: Math.round(quality.total),
+      qualityReport: JSON.stringify({
+        breakdown: quality.breakdown,
+        violations: quality.violations,
+        attempts: quality.attempts,
+      }),
+    },
+  });
 }

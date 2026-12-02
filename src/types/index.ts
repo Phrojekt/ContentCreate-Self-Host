@@ -16,9 +16,11 @@ export type {
   PostData,
   PostImage,
   PostPackage,
+  PostVector,
   RenderOptions,
   PostRenderer,
   RenderTheme,
+  TemplateStyle,
   TemplateVariant,
 } from "@/types/post";
 export type { Publisher, PublishMeta, PublishResult } from "@/types/publishing";

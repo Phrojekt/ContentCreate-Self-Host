@@ -15,6 +15,7 @@ import type {
   PostData,
   PostImage,
   PostRenderer,
+  PostVector,
   RenderOptions,
   RenderTheme,
   TemplateVariant,
@@ -27,7 +28,7 @@ interface SatoriFont {
   name: string;
   data: Buffer;
   weight: 400 | 500 | 600 | 700 | 800;
-  style: "normal";
+  style: "normal" | "italic";
 }
 
 let fontCache: SatoriFont[] | null = null;
@@ -94,6 +95,36 @@ function loadFonts(): SatoriFont[] {
     style: "normal",
   });
 
+  // Display (DEC-030): Fraunces (serifada — estilos editoriais) e Space
+  // Grotesk (geométrica — estilos de cartaz/tecnologia).
+  const serifDir = resolveFontsDir(
+    "fraunces",
+    "fraunces-latin-400-normal.woff",
+  );
+  const groteskDir = resolveFontsDir(
+    "space-grotesk",
+    "space-grotesk-latin-700-normal.woff",
+  );
+  const serif = (
+    weight: SatoriFont["weight"],
+    style: SatoriFont["style"] = "normal",
+  ): SatoriFont => ({
+    name: "Fraunces",
+    data: readFileSync(
+      join(serifDir, `fraunces-latin-${weight}-${style}.woff`),
+    ),
+    weight,
+    style,
+  });
+  const grotesk = (weight: SatoriFont["weight"]): SatoriFont => ({
+    name: "Space Grotesk",
+    data: readFileSync(
+      join(groteskDir, `space-grotesk-latin-${weight}-normal.woff`),
+    ),
+    weight,
+    style: "normal",
+  });
+
   fontCache = [
     inter(400),
     inter(600),
@@ -101,6 +132,13 @@ function loadFonts(): SatoriFont[] {
     inter(800),
     mono(500),
     mono(700),
+    serif(400),
+    serif(400, "italic"),
+    serif(600),
+    serif(600, "italic"),
+    serif(800),
+    grotesk(500),
+    grotesk(700),
   ];
   return fontCache;
 }
@@ -143,6 +181,29 @@ export class SatoriRenderer implements PostRenderer {
   }
 
   async render(data: PostData, options?: RenderOptions): Promise<PostImage> {
+    const { buffer, width, height, format } = await this.renderAll(
+      data,
+      options,
+    );
+    return { buffer, width, height, format };
+  }
+
+  /**
+   * Variante vetorial (DEC-029): mesmo SVG do Satori antes de rasterizar +
+   * RGBA cru do PNG já rasterizado — base das exportações SVG/PDF/PSD, sem
+   * renderizar duas vezes.
+   */
+  async renderVector(
+    data: PostData,
+    options?: RenderOptions,
+  ): Promise<PostVector> {
+    return this.renderAll(data, options);
+  }
+
+  private async renderAll(
+    data: PostData,
+    options?: RenderOptions,
+  ): Promise<PostVector> {
     const format = options?.format ?? DEFAULT_FORMAT;
     const { width, height } = DIMENSIONS[format];
 
@@ -158,13 +219,13 @@ export class SatoriRenderer implements PostRenderer {
     });
 
     const { Resvg } = await import("@resvg/resvg-js");
-    const png = new Resvg(svg, {
+    const rendered = new Resvg(svg, {
       fitTo: { mode: "width", value: width },
-    })
-      .render()
-      .asPng();
+    }).render();
+    const buffer = rendered.asPng();
+    const pixels = rendered.pixels;
 
-    return { buffer: png, width, height, format };
+    return { buffer, pixels, svg, width, height, format };
   }
 
   /** Troca a URL da imagem por um data URI embutido; em falha, remove a imagem. */
@@ -178,11 +239,13 @@ export class SatoriRenderer implements PostRenderer {
       { url: data.backgroundImageUrl },
       "Imagem de fundo indisponível — usando fundo sólido",
     );
-    return {
-      shortTitle: data.shortTitle,
-      sourceCredit: data.sourceCredit,
-      date: data.date,
-    };
+    // Tira SÓ a imagem. Antes devolvia um objeto novo com título/fonte/data e
+    // perdia todo o resto (estilo, categoria, teaser, contador): a capa de
+    // notícia com foto webp/avif sempre saía no estilo Terminal, sem cor da
+    // categoria — "a capa não troca de template, só os slides seguintes".
+    const { backgroundImageUrl: _dropped, ...rest } = data;
+    void _dropped;
+    return rest;
   }
 
   private async fetchImageAsDataUri(url: string): Promise<string | null> {

@@ -52,7 +52,7 @@ texto-fonte sustenta — e mantenha esse framework do início ao fim (não mistu
 [SLIDE ${slideCount}] — Arquétipo FECHAMENTO
   slideType: "closing"
   eyebrow: "RESUMO"
-  lead (2–4 palavras nomeando a síntese específica desta notícia — nunca "O resumo" ou "Conclusão"):
+  lead (3–8 palavras: uma afirmação que nomeia a síntese específica desta notícia — nunca "O resumo" ou "Conclusão"):
     Exemplo de ESTILO (domínio fictício — NUNCA copie): se a notícia fosse sobre um hospital que
     digitalizou prontuários, um bom lead seria "O prontuário virou dado" (nomeie a virada),
     não "Resumindo" ou "Para concluir" (etiquetas genéricas).
@@ -83,7 +83,7 @@ texto-fonte sustenta — e mantenha esse framework do início ao fim (não mistu
   slideType: "context"
   eyebrow: escolha o mais preciso para este slide: "O QUE ACONTECEU" | "POR QUE IMPORTA" | "COMO FUNCIONA"
     NUNCA use eyebrow genérico como "Detalhes", "Mais informações" ou igual ao de outro slide.
-  lead (2–4 palavras sobre O ACONTECIMENTO ESPECÍFICO desta notícia):
+  lead (3–8 palavras: uma afirmação sobre O ACONTECIMENTO ESPECÍFICO desta notícia):
     Exemplo de ESTILO (domínio fictício — NUNCA copie): para uma notícia sobre uma padaria que
     passou a usar sensor de estoque, um bom lead seria "O pão que sobrava", não "O anúncio" ou
     "O que foi lançado" — esses cabem em qualquer notícia e por isso não dizem nada.
@@ -107,7 +107,7 @@ ${closingSlot}`;
   Se o texto-fonte contém UM número que carrega a história (crescimento, investimento, taxa):
     slideType: "stat"
     eyebrow: "O NÚMERO"
-    lead: 2–4 palavras nomeando A DIMENSÃO do número (ex.: "Custo por mil tokens" — não "Os números")
+    lead: 3–8 palavras nomeando A DIMENSÃO do número (ex.: "Custo por mil tokens" — não "Os números")
     body: contextualize o número: o que ele mede, como foi obtido, o que significa na prática.
     stat.value: o número literal do texto (ex.: "40%", "US$ 2,3 bi") — NUNCA inventado (R1).
     stat.label: uma linha explicando o que o número mede.
@@ -150,7 +150,7 @@ ${closingSlot}`;
 [SLIDE 1] — Arquétipo CONTEXTO — apresente o fato central
   slideType: "context"
   eyebrow: "O QUE ACONTECEU"
-  lead (2–4 palavras sobre O ACONTECIMENTO ESPECÍFICO):
+  lead (3–8 palavras: uma afirmação sobre O ACONTECIMENTO ESPECÍFICO):
     Exemplo de ESTILO (domínio fictício — NUNCA copie): para uma notícia sobre uma padaria que
     passou a usar sensor de estoque, um bom lead seria "O pão que sobrava", não "O anúncio" ou
     "O que foi feito" — esses cabem em qualquer notícia e por isso não dizem nada.
@@ -159,7 +159,7 @@ ${closingSlot}`;
 [SLIDE 2] — Arquétipo CONTEXTO — explique por que aconteceu
   slideType: "context"
   eyebrow: "POR QUE IMPORTA" ou "O QUE LEVOU A ISSO" (escolha o mais preciso)
-  lead (2–4 palavras sobre A CAUSA ESPECÍFICA):
+  lead (3–8 palavras: uma afirmação sobre A CAUSA ESPECÍFICA):
     Exemplo de ESTILO (domínio fictício — NUNCA copie): "O pão jogado fora" nomeia a causa real;
     "O problema real" ou "Por trás disso" são etiquetas genéricas.
   body: Contexto, motivação, causa ou problema. Conecte ao Slide 1 com transição natural.
@@ -167,7 +167,7 @@ ${closingSlot}`;
 [SLIDE 3] — Arquétipo CONTEXTO — mostre o impacto prático
   slideType: "context"
   eyebrow: "NA PRÁTICA" ou "COMO FUNCIONA" ou "QUEM É AFETADO" (escolha o mais preciso)
-  lead (2–4 palavras sobre O IMPACTO ESPECÍFICO):
+  lead (3–8 palavras: uma afirmação sobre O IMPACTO ESPECÍFICO):
     Exemplo de ESTILO (domínio fictício — NUNCA copie): "Menos pão fora do prazo" nomeia o
     impacto real; "Na prática" ou "O que muda" são etiquetas que cabem em qualquer assunto.
   body: O que muda para quem trabalha com ${niche}? Rotina, arquitetura, custo, ferramentas.${deepSlots}
@@ -222,7 +222,7 @@ function buildLearnedGuidanceSection(item: NewsItem): string {
   if (guidance.length === 0) return "";
 
   const lines = guidance.map((g) => `— ${g}`).join("\n");
-  return `\n════ LIÇÕES E REGRAS APRENDIDAS (aplique junto com R0–R5) ════
+  return `\n════ LIÇÕES E REGRAS APRENDIDAS (aplique junto com R0–R6) ════
 ${lines}
 `;
 }
@@ -237,14 +237,31 @@ export function defaultBrandProfile(): BrandProfile {
   };
 }
 
+/** Data por extenso em PT-BR ("1 de dezembro de 2026"). */
+function longDate(d: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(d);
+}
+
 export function buildPrompt(
   item: NewsItem,
   profile: BrandProfile = defaultBrandProfile(),
+  /** "Hoje" — injetável para testes. */
+  now: Date = new Date(),
 ): string {
   const fullText = item.content ?? item.summary;
   const target = computeContentTarget(fullText.length);
   const sourceText = fullText.slice(0, MAX_SOURCE_CHARS);
   const { handle, niche, networkLabel } = profile;
+  // Faixa de slides (DEC-033): teto, não meta — "EXATAMENTE" só quando min = máx.
+  const minSlides = Math.min(target.minSlideCount, target.slideCount);
+  const slideRange =
+    minSlides === target.slideCount
+      ? `EXATAMENTE ${target.slideCount}`
+      : `DE ${minSlides} A ${target.slideCount}`;
 
   const contentWarning =
     target.tier === "limited"
@@ -273,8 +290,11 @@ Sua voz é sóbria: informa, não vende. Zero superlativo vazio — nunca "revol
 Quando menciona algo técnico, você ancora em uma referência concreta — não para simplificar demais, mas porque qualquer pessoa inteligente entende melhor com um exemplo tangível. Você pode emitir julgamentos de relevância desde que baseados no texto. Você NUNCA condescende, NUNCA exagera com adjetivos vazios, NUNCA inventa dados.
 
 ════════════════════════════════════════
-TAREFA: transforme a notícia em um carrossel ${networkLabel} com EXATAMENTE ${target.slideCount} slides de corpo (+ a capa no campo shortTitle).${contentWarning}
+TAREFA: transforme a notícia em um carrossel ${networkLabel} com ${slideRange} slides de corpo (+ a capa no campo shortTitle) — use QUANTOS OS FATOS SUSTENTAREM. Carrossel curto e denso vale mais que longo e repetido.${contentWarning}
 ════════════════════════════════════════
+
+CONTEXTO TEMPORAL (leia antes de escrever):
+Hoje é ${longDate(now)}. Esta notícia foi publicada em ${longDate(item.publishedAt)} — é um fato RECENTE, de ${item.publishedAt.getFullYear()}. Você NÃO sabe que dia é hoje por conta própria: use a data acima, nunca o ano do seu treinamento.
 
 REGRAS NÃO-NEGOCIÁVEIS — valem para todos os campos:
 
@@ -286,6 +306,16 @@ R0. IDIOMA PT-BR — Todo o conteúdo gerado (shortTitle, eyebrow, lead, body, c
     numa mesma frase; nunca deixe termos técnicos em inglês sem tradução ou contextualização
     (ex.: "fine-tuning" → "ajuste fino (fine-tuning)"). Exceção: nomes próprios, marcas e siglas
     consagradas (GPT, API, LLM, BI, AWS) permanecem como estão.
+    ATENÇÃO — os dois deslizes mais comuns, ambos reprovados pelo verificador:
+    (a) TÍTULO COPIADO DA FONTE: a manchete original em inglês traz verbos ("sues", "launches",
+        "unveils", "raises", "countersues") e substantivos ("lawsuit", "employees") que NÃO podem
+        sobrar no shortTitle, no gancho nem na legenda — reescreva a manchete inteira em português
+        (verbo em português: processa, lança, apresenta, capta, rebate na Justiça).
+    (b) CITAÇÃO EM INGLÊS: a fala entre aspas é TRADUZIDA por inteiro para o português, sem
+        nenhuma palavra em inglês dentro de "quote.text". Se você não conseguir traduzir a fala
+        com fidelidade, NÃO use slideType "quote": conte o que a pessoa disse em prosa própria
+        (slide de contexto), atribuindo a ela.
+    Nome de lugar sai em português (California → Califórnia) e a sigla é "IA", nunca "AI".
 R1. ZERO INVENÇÃO — todo número, percentagem, nome de empresa ou resultado deve aparecer LITERALMENTE no texto abaixo. Se não está no texto, não escreva. Sem dado no texto = sem número no slide.
 R2. REESCRITA EDITORIAL, NÃO PARÁFRASE — o objetivo NÃO é "dizer a mesma coisa com outras palavras
     parecidas": é EXPLICAR o fato como um professor explicaria para alguém curioso, com foco didático.
@@ -300,8 +330,28 @@ R2. REESCRITA EDITORIAL, NÃO PARÁFRASE — o objetivo NÃO é "dizer a mesma c
     "Depois de meses de teste fechado, a novidade chega ao público — e muda o cálculo de quem hoje
     paga por uma ferramenta concorrente" (mesmo fato, ângulo e construção completamente diferentes).
 R3. LEAD ESPECÍFICO — o lead nunca copia o nome do slot ("Causa e Contexto", "Fato Central") NEM os exemplos de estilo do arco abaixo (são fictícios, só ilustram o padrão). Um lead genérico o bastante para caber em QUALQUER notícia de ${niche} está ERRADO — ele deve conter uma palavra ou ideia que só existe NESTA notícia (um nome, um verbo de ação concreto, o objeto específico do fato).
-R4. BODY MÍNIMO ${target.minWordsPerSlide} PALAVRAS — slides com body curto serão descartados. Desenvolva o argumento completo; não apenas enuncie o fato.
+R4. BODY MÍNIMO ${target.minWordsPerSlide} PALAVRAS — desenvolva o argumento completo (fato + causa + consequência); não apenas enuncie o fato. Nunca alcance o mínimo repetindo o que já foi dito: complete com contexto NOVO da matéria.
 R5. SLIDE FINAL OBRIGATÓRIO — o último slide DEVE conter: (1) pergunta que force posição real + (2) o CTA exato: "Siga ${handle} para não perder o que vale a sua atenção em ${niche}."
+R6. EXPLIQUE, NÃO ENUNCIE — escreva como um bom professor: simples, mas completo. Todo body segue
+    a ordem O QUÊ (o fato, com quem fez) → POR QUÊ ou COMO (a causa ou o mecanismo) → E DAÍ (o que
+    muda para o leitor). Regras de frase:
+    • Frases completas, com sujeito e verbo. Proibido fragmento telegráfico ("Mais velocidade.
+      Menos custo.") e lista de tópicos disfarçada de parágrafo.
+    • Ligue cada frase à anterior com um conectivo que mostre a relação: causa ("porque", "já que"),
+      consequência ("por isso", "com isso", "assim"), explicação ("ou seja", "na prática"),
+      contraste ("mas", "só que", "enquanto"). Três frases sem conectivo = ideias soltas = ERRADO.
+    • Toda afirmação vem com a razão ou o exemplo. Proibido frase de efeito que não explica nada
+      ("isso muda tudo", "é um divisor de águas", "abre portas", "uma nova era").
+    • Termo técnico na 1ª aparição ganha uma explicação curta entre vírgulas ou travessões
+      ("RAG — quando o modelo consulta documentos antes de responder —").
+    • Sem muletas: "vale ressaltar que", "é importante destacar que", "nesse sentido", "dito isso".
+    RUIM (enuncia, frases soltas): "A ferramenta usa sensores. Menos desperdício. Resultado positivo."
+    BOM (explica, conectado — domínio fictício, NUNCA copie): "A padaria instalou sensores que
+    contam os pães na vitrine a cada hora. Com isso, o forno só assa uma nova fornada quando o
+    estoque baixa — ou seja, sobra menos pão no fim do dia e o dono para de jogar dinheiro fora."
+    Teste final: alguém de fora da área lê SÓ este slide e entende o que aconteceu e por que importa?
+R7. ANOS E DATAS — só escreva um ano (2023, 2024, 2025…) se ele aparecer LITERALMENTE no texto da notícia abaixo. Nunca suponha o ano atual: "este ano" é ${now.getFullYear()}, e o fato central desta notícia é de ${item.publishedAt.getFullYear()}. Para dizer que algo é novo, use "hoje", "nesta semana", "agora" — não um ano. Um ano antigo só entra quando a própria matéria o cita (ex.: "o processo começou em 2024").
+R8. UM FATO NOVO POR SLIDE — cada slide acrescenta informação que ainda não apareceu. PROIBIDO repetir um fato, número, data, citação ou frase de um slide anterior com outras palavras para "encher" o carrossel. Antes de escrever um slide, pergunte: o que este slide diz que os anteriores não disseram? Se a resposta for "nada", não escreva o slide. Quantidades são copiadas EXATAMENTE como estão na matéria: "seis semanas" é "6 semanas", nunca "6 meses"; "million" é milhão, "billion" é bilhão.
 ${learnedGuidanceSection}
 ════ ARCO NARRATIVO — siga esta ordem ════
 ${buildNarrativeArc(target.slideCount, handle, niche)}
@@ -336,20 +386,24 @@ NUNCA invente percentagens ou benchmarks ("94%", "87%", "90%") que não apareça
   RUIM: "O segredo que ninguém te contou sobre essa IA" (curiosity gap vazio — o carrossel
         não tem segredo nenhum; promete e não cumpre)
 
-▸ slides — EXATAMENTE ${target.slideCount} objetos, um por slot do arco:
+▸ slides — ${slideRange} objetos, um por slot do arco (se os fatos acabarem, junte ou pule slots do meio; o último é sempre o FECHAMENTO):
 
   Campos obrigatórios em todo slide:
   • "slideType" — arquétipo: "context" | "stat" | "comparison" | "quote" | "closing"
   • "eyebrow"   — rótulo Mono uppercase específico ao conteúdo (ex.: "O QUE ACONTECEU").
                   NUNCA genérico: "Detalhes", "Mais informações", "Saiba mais" são proibidos.
                   NUNCA igual ao eyebrow de outro slide do mesmo carrossel.
-  • "lead"      — 2 a 5 palavras, específico ao conteúdo deste slide.
+  • "lead"      — 3 a 8 palavras: uma AFIRMAÇÃO curta, de preferência com verbo, que já diz algo
+                  sobre ESTE slide (o leitor que só lê os ganchos entende a história).
                   PROIBIDO (R3): copiar o nome do slot, o shortTitle, ou os exemplos do arco.
                   RUIM: "Causa e Contexto", "Impacto Prático", "Fato Central" (nomes de slot — proibido)
-                  RUIM: "Inovação", "Tecnologia", "Saiba mais" (genérico — proibido)
-                  BOM: "O problema real", "A raiz disso", "Na prática", "Os números", "Vale debater"
+                  RUIM: "Inovação", "Tecnologia", "Saiba mais", "Na prática", "Os números" (rótulos
+                        que cabem em qualquer notícia — proibido)
+                  BOM (domínio fictício — NUNCA copie): "O forno só assa quando falta pão",
+                        "A sobra caiu pela metade", "O sensor custa menos que o desperdício"
   • "body"      — MÍNIMO ${target.minWordsPerSlide} palavras, MÁXIMO ${target.maxWordsPerSlide} (R4).
                   Prosa fluida — frases que constroem argumento. Nunca tópicos em parágrafo.
+                  Ordem R6: O QUÊ → POR QUÊ/COMO → E DAÍ, com conectivos entre as frases.
                   ⚠️ Body curto = slide falho. O lead anuncia o tema; o body desenvolve o argumento.
 
                   Compare os dois exemplos abaixo — use os dados REAIS da notícia, nunca estes fatos:
@@ -386,6 +440,8 @@ NUNCA invente percentagens ou benchmarks ("94%", "87%", "90%") que não apareça
 ▸ caption — legenda (${target.captionSentences.min} a ${target.captionSentences.max} frases, MÍNIMO ${target.captionMinChars} caracteres):
   Frase 1: afirmação FACTUAL forte com o dado principal. NUNCA comece com pergunta.
   Frases 2–N: consequência prática para quem trabalha com ${niche}. Use os números do texto.
+    Cada frase se liga à anterior por um conectivo (R6) — a legenda é um parágrafo que explica,
+    não uma lista de frases soltas.
   Penúltima frase: dado de contexto, comparação com estado anterior ou repercussão.
   Última frase: pergunta que force uma posição real no leitor.
   Última linha obrigatória: "Fonte: ${item.source}".
@@ -403,7 +459,10 @@ ${sourceText}
 ${corroboratingSourcesSection}
 ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ R0: Todo o texto está em Português Brasileiro — incluindo "quote.text" e qualquer trecho vindo de fontes correlatas em inglês? Nenhuma palavra em inglês sobrou sem tradução?
-□ Tenho EXATAMENTE ${target.slideCount} slides?
+□ R0: Reli o shortTitle e cada gancho procurando verbos ou substantivos em inglês copiados da manchete da fonte? A citação está 100% em português?
+□ Tenho ${slideRange} slides, e cada um traz um fato NOVO? (R8)
+□ R8: nenhum fato, número, data ou frase aparece em dois slides? O fechamento sintetiza em UMA frase sem repetir números?
+□ R1: toda quantidade (dias, semanas, meses, anos, milhões, bilhões) tem o MESMO número e a MESMA unidade da matéria?
 □ Cada body tem PELO MENOS ${target.minWordsPerSlide} palavras? (R4)
 □ Nenhum lead copia o nome do slot, o shortTitle ou os exemplos de estilo? (R3)
 □ O último slide tem slideType "closing", eyebrow "RESUMO", a pergunta real E o CTA "Siga ${handle}..."? (R5)
@@ -416,6 +475,9 @@ ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ Salvaria? Tem algo para reler/usar depois?
 □ Enviaria? Eu mandaria para um colega específico?
 □ Cada slide de contexto responde ao "e daí" (por que importa para quem decide)?
+□ R6: cada body tem frases completas, ligadas por conectivos, na ordem o quê → por quê/como → e daí? Nenhum fragmento telegráfico, frase de efeito vazia ou termo técnico sem explicação?
+□ R6: alguém de fora da área entende cada slide lido sozinho?
+□ R7: todo ano que escrevi está literalmente no texto da notícia? Não deixei nenhum ano "de cabeça" (2023, 2024…)?
 □ A capa passa no teste dos 3 segundos, sem clickbait vazio (a promessa é cumprida)?
 □ Há um framework reconhecível (PAS/BAB/AIDA), não fatos soltos?
 □ O fechamento tem UM CTA primário (salvar/enviar/comentar) + o "siga"?

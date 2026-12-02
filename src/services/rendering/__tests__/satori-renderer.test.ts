@@ -64,4 +64,36 @@ describe("SatoriRenderer (integração)", () => {
     expect(isPng(image.buffer)).toBe(true);
     expect(fetchFn).toHaveBeenCalledOnce();
   }, 20_000);
+
+  it("imagem que falha NÃO tira o estilo, a categoria nem o contador da capa (regressão)", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-type": "image/webp" },
+      }),
+    );
+    const renderer = new SatoriRenderer({ fetchFn });
+    const cover: PostData = {
+      ...baseData,
+      style: "editorial",
+      variant: "data",
+      teaser:
+        "Uma frase de apoio longa o bastante para aparecer na capa do post.",
+      position: { index: 1, total: 5 },
+    };
+
+    const withBrokenImage = await renderer.render(
+      { ...cover, backgroundImageUrl: "https://cdn.example/foto.webp" },
+      { format: "square" },
+    );
+    const withoutImage = await renderer.render(cover, { format: "square" });
+    const terminal = await renderer.render(
+      { ...cover, style: "terminal" },
+      { format: "square" },
+    );
+
+    // Igual à capa sem foto no MESMO estilo — e diferente do Terminal.
+    expect(withBrokenImage.buffer.equals(withoutImage.buffer)).toBe(true);
+    expect(withBrokenImage.buffer.equals(terminal.buffer)).toBe(false);
+  }, 30_000);
 });

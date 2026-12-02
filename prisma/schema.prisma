@@ -66,6 +66,8 @@ model Draft {
   publishedAt     DateTime?
   /// Última edição humana do conteúdo no editor (UI-32).
   editedAt        DateTime?
+  /// Estilo visual escolhido para ESTE rascunho (DEC-030). null → padrão da Marca.
+  templateStyle   String?
   /// Nota do verificador de qualidade (0–100) do MELHOR resultado do AgenticRagProvider — UI-21.
   qualityScore    Int?
   /// JSON `{ breakdown, violations, attempts }` do verificador — UI-21.

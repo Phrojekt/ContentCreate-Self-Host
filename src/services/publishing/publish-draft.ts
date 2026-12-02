@@ -12,10 +12,12 @@ import {
   type CategoriesConfig,
 } from "@/lib/categories";
 import { AppError } from "@/lib/errors";
+import type { PostLook } from "@/lib/settings-schema";
 import { retentionCutoff } from "@/lib/retention";
 import { logger } from "@/lib/logger";
 import type { EmbeddingProvider } from "@/services/embedding";
 import {
+  deactivateApprovedLessons,
   deactivateRejectedLessons,
   recordApprovedExample,
   recordRejectedLesson,
@@ -34,9 +36,11 @@ import {
   updateDraftStatus,
   type DraftDetail,
 } from "@/services/storage/draft-store";
+import { DEFAULT_TEMPLATE_STYLE } from "@/constants/rendering";
 import type {
   PostData,
   PostFormat,
+  TemplateStyle,
   PostRenderer,
   Publisher,
   PublishResult,
@@ -52,6 +56,8 @@ export interface PublishDeps {
   embedder?: EmbeddingProvider;
   /** Categorias configuradas na Identidade (DEC-028). Default: de fábrica. */
   categories?: CategoriesConfig;
+  /** Estilo padrão e @ da Marca (DEC-030). Default: terminal, sem @. */
+  look?: Partial<PostLook>;
 }
 
 /**
@@ -116,6 +122,11 @@ export function buildDraftSlides(
   detail: DraftDetail,
   /** Categorias configuradas (DEC-028). Default: de fábrica. */
   categories: CategoriesConfig = defaultCategories(),
+  /**
+   * Aparência (DEC-030). Estilo efetivo: `styleOverride` (prévia de outro
+   * estilo, sem salvar) > estilo salvo no rascunho > padrão da Marca.
+   */
+  look: Partial<PostLook> & { styleOverride?: TemplateStyle } = {},
 ): PostData[] {
   const { carousel } = projectConfig.post;
   const variant = classifyCategory(
@@ -123,6 +134,14 @@ export function buildDraftSlides(
     detail.draft.caption,
     categories,
   );
+
+  const style =
+    look.styleOverride ??
+    detail.draft.templateStyle ??
+    look.style ??
+    DEFAULT_TEMPLATE_STYLE;
+  const handle = look.handle?.trim();
+  const lookProps = { style, ...(handle ? { handle } : {}) };
 
   const base = buildPostData({
     shortTitle: detail.draft.shortTitle,
@@ -141,13 +160,14 @@ export function buildDraftSlides(
           sourceCredit: detail.source,
           date: base.date, // já formatada por buildPostData
           variant,
+          ...lookProps,
           ...(base.backgroundImageUrl
             ? { backgroundImageUrl: base.backgroundImageUrl }
             : {}),
         },
         { maxSlides: carousel.maxSlides },
       )
-    : [{ ...base, variant, hashtags: detail.draft.hashtags }];
+    : [{ ...base, variant, ...lookProps, hashtags: detail.draft.hashtags }];
 }
 
 /** Formato de exportação efetivo (deps > config). */
@@ -163,7 +183,7 @@ export function resolveFormat(format?: PostFormat): PostFormat {
 async function buildPackage(detail: DraftDetail, deps: PublishDeps) {
   return renderPostPackage(
     deps.renderer,
-    buildDraftSlides(detail, deps.categories),
+    buildDraftSlides(detail, deps.categories, deps.look),
     {
       caption: detail.draft.caption,
       hashtags: detail.draft.hashtags,
@@ -311,6 +331,25 @@ export async function restoreDrafts(ids: string[]): Promise<number> {
 /** Restaura UM descartado (ação `restore` da Revisão). */
 export async function restoreDraft(id: string): Promise<void> {
   await restoreDrafts([id]);
+}
+
+/**
+ * Devolve um rascunho APROVADO para revisão (UI-35): `APPROVED → PENDING`,
+ * limpa `approvedAt` e desativa o exemplo-ouro gravado por essa aprovação
+ * (best-effort, nunca bloqueia). Os arquivos já exportados ficam no disco até
+ * uma nova aprovação sobrescrevê-los — nada é removido daqui. Permite editar
+ * o conteúdo (o editor só aceita `PENDING`) e, se for o caso, aprovar de novo.
+ */
+export async function returnDraftToReview(id: string): Promise<void> {
+  const detail = await loadOrThrow(id);
+  const status = nextStatus(detail.draft.status, "returnToReview");
+  await updateDraftStatus(id, status, decisionFields(status, new Date()));
+  try {
+    await deactivateApprovedLessons([id]);
+  } catch (err) {
+    logger.warn({ err, id }, "Falha ao desativar exemplo-ouro (best-effort)");
+  }
+  logger.info({ draftId: id }, "Rascunho aprovado devolvido para revisão");
 }
 
 export interface DeleteDeps {

@@ -5,7 +5,7 @@
 import { parseSlideContentArray } from "@/lib/slide-content";
 import type { SlideContent } from "@/types";
 
-import { looksLikeEnglish } from "./language-check";
+import { englishLeak } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
 import { sanitizeSlides } from "./sanitize";
 
@@ -24,6 +24,8 @@ export const SLIDE_ASSIST_INSTRUCTIONS = {
     'Transforme em slide de NÚMERO (slideType "stat"): destaque UM número que aparece LITERALMENTE no texto de referência. Se não houver número no texto, mantenha o tipo atual e só deixe o texto mais concreto.',
   rewrite:
     "REESCREVA o slide com palavras e estrutura novas, mantendo exatamente os mesmos fatos.",
+  explain:
+    "Deixe o slide MAIS DIDÁTICO: explique o fato como um bom professor — o que aconteceu, por que ou como, e o que muda para o leitor —, com frases completas ligadas por conectivos e o termo técnico explicado em poucas palavras. Mesmo tamanho aproximado, mesmos fatos.",
 } as const;
 
 export type SlideAssistInstruction = keyof typeof SLIDE_ASSIST_INSTRUCTIONS;
@@ -52,6 +54,7 @@ REGRAS (obrigatórias):
 R0. Todo o texto em português do Brasil — nenhuma palavra em inglês sem tradução.
 R1. Zero invenção: todo número, nome ou resultado precisa aparecer no TEXTO DE REFERÊNCIA ou no SLIDE ATUAL. Sem dado = sem número.
 R2. Não copie frases da referência: escreva com construção própria.
+R3. Explique, não enuncie: frases completas (sujeito + verbo), ligadas por conectivos ("porque", "por isso", "ou seja", "mas", "na prática"). Nada de fragmentos telegráficos ("Mais velocidade. Menos custo.") nem frases de efeito que não explicam ("isso muda tudo"). Gancho = afirmação curta (3 a 8 palavras) específica desta notícia.
 Mantenha o tom sóbrio, sem hype. Não mencione que é uma edição.
 
 NOTÍCIA: "${ctx.title}" (fonte: ${ctx.source})
@@ -135,8 +138,11 @@ export function parseSlideAssist(
     slide.slideType = "context";
   }
 
-  const allText = `${slide.lead} ${slide.body}`;
-  if (looksLikeEnglish(allText)) {
+  if (
+    englishLeak(slide.lead, "short").leaked ||
+    englishLeak(slide.body).leaked ||
+    (slide.quote ? englishLeak(slide.quote.text, "quote").leaked : false)
+  ) {
     throw new SlideAssistError(
       "A sugestão saiu em inglês (R0) — tente de novo.",
     );

@@ -62,7 +62,9 @@ export const rssFeeds: RssFeedConfig[] = [
   },
   {
     id: "exame-tecnologia",
-    url: "https://exame.com/tecnologia/feed/",
+    // /tecnologia/feed/ passou a responder 404; o feed geral funciona e o
+    // filtro de palavras-chave separa o que é do tema.
+    url: "https://exame.com/feed/",
     sourceName: "Exame Tecnologia",
   },
 ];

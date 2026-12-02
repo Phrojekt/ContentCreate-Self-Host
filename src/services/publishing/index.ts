@@ -43,6 +43,7 @@ export {
   restoreDrafts,
   deleteRejectedDrafts,
   purgeExpiredRejected,
+  returnDraftToReview,
   shouldLearnFromRejection,
   markDraftPublished,
 } from "./publish-draft";

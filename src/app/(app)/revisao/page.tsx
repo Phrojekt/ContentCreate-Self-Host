@@ -14,6 +14,7 @@ import {
   getDraftDetail,
   listReviewQueue,
 } from "@/services/storage/draft-store";
+import { postLookOf } from "@/lib/settings-schema";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 import type { DraftStatus, TemplateVariant } from "@/types";
 
@@ -76,12 +77,15 @@ export default async function RevisaoPage({
   if (current) {
     const detail = await getDraftDetail(current.id);
     if (detail) {
-      const slides = buildDraftSlides(detail, cats);
+      const slides = buildDraftSlides(detail, cats, postLookOf(settings));
       const variant = slides[0]?.variant ?? "default";
       const format = resolveFormat();
       selected = {
         id: current.id,
         variantLabel: resolveCategory(cats, variant).label,
+        style: slides[0]?.style ?? settings.design.style,
+        defaultStyle: settings.design.style,
+        editable: detail.draft.status === "PENDING",
         accent: accentOf(variant),
         width: DIMENSIONS[format].width,
         height: DIMENSIONS[format].height,

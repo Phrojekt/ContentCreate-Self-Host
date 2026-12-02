@@ -9,32 +9,38 @@ const HANDLE = "@ia.e.dados";
 const MEDIUM_TARGET: ContentTarget = {
   tier: "medium",
   slideCount: 4,
+  minSlideCount: 3,
   minWordsPerSlide: 30,
   maxWordsPerSlide: 55,
   captionSentences: { min: 4, max: 6 },
   captionMinChars: 380,
 };
 
-function makeBody(words: number): string {
-  return Array.from({ length: words }, (_, i) => `palavra${i}`).join(" ");
+/** Corpo com palavras únicas por slide (`tag`) — slides diferentes não "repetem" fato. */
+function makeBody(words: number, tag = "palavra"): string {
+  return Array.from({ length: words }, (_, i) => `${tag}${i}`).join(" ");
 }
 
 function perfectOutput(): LlmOutput {
   return {
     shortTitle: "Governo lança matriz de competências para IA",
     slides: [
-      { slideType: "context", lead: "O anúncio", body: makeBody(35) },
+      { slideType: "context", lead: "O anúncio", body: makeBody(35, "fato1x") },
       {
         slideType: "stat",
         lead: "O número",
-        body: makeBody(35),
+        body: makeBody(35, "fato2x"),
         stat: { value: "40%", label: "menos tempo de análise" },
       },
-      { slideType: "context", lead: "Na prática", body: makeBody(35) },
+      {
+        slideType: "context",
+        lead: "Na prática",
+        body: makeBody(35, "fato3x"),
+      },
       {
         slideType: "closing",
         lead: "Vale debater",
-        body: `${makeBody(20)} Você adotaria isso no seu time agora? Siga ${HANDLE} para não perder o que vale a sua atenção em IA & Dados.`,
+        body: `${makeBody(20, "fecho")} Você adotaria isso no seu time agora? Siga ${HANDLE} para não perder o que vale a sua atenção em IA & Dados.`,
       },
     ],
     caption: "A".repeat(380) + " Fonte: Canaltech",
@@ -50,12 +56,30 @@ describe("scoreOutput", () => {
     expect(result.violations).toHaveLength(0);
   });
 
-  it("penaliza slide count errado (−15 pts)", () => {
+  it("aceita qualquer total dentro da faixa (DEC-033: teto, não meta)", () => {
     const out = perfectOutput();
-    out.slides = out.slides!.slice(0, 3); // 3 em vez de 4
-    const result = scoreOutput(out, MEDIUM_TARGET, HANDLE);
-    expect(result.breakdown.slideCount).toBe(0);
-    expect(result.violations.some((v) => v.includes("Slides:"))).toBe(true);
+    out.slides = [...out.slides!.slice(0, 2), out.slides!.at(-1)!]; // 3, mínimo da faixa
+    expect(scoreOutput(out, MEDIUM_TARGET, HANDLE).breakdown.slideCount).toBe(
+      15,
+    );
+  });
+
+  it("penaliza total fora da faixa (−15 pts): abaixo do mínimo ou acima do teto", () => {
+    const few = perfectOutput();
+    few.slides = [few.slides![0]!, few.slides!.at(-1)!]; // 2 < mínimo 3
+    const fewResult = scoreOutput(few, MEDIUM_TARGET, HANDLE);
+    expect(fewResult.breakdown.slideCount).toBe(0);
+    expect(fewResult.violations.some((v) => v.includes("Slides:"))).toBe(true);
+
+    const many = perfectOutput();
+    many.slides = [
+      ...many.slides!.slice(0, -1),
+      { slideType: "context", lead: "Mais um", body: makeBody(35, "extra") },
+      many.slides!.at(-1)!,
+    ]; // 5 > teto 4
+    expect(scoreOutput(many, MEDIUM_TARGET, HANDLE).breakdown.slideCount).toBe(
+      0,
+    );
   });
 
   it("penaliza lead que copia nome de slot antigo", () => {
@@ -265,5 +289,33 @@ describe("scoreOutput", () => {
       const result = scoreOutput(perfectOutput(), MEDIUM_TARGET, HANDLE);
       expect(result.breakdown.archetypeVariety).toBe(10);
     });
+  });
+});
+
+describe("scoreOutput — idioma por campo (DEC-031)", () => {
+  it("palavra de manchete em inglês no título reprova R0 e cita a palavra", () => {
+    const o = perfectOutput();
+    o.shortTitle = "OpenAI countersues Apple por segredos comerciais";
+    const r = scoreOutput(o, MEDIUM_TARGET, HANDLE);
+    expect(r.breakdown.language).toBe(0);
+    expect(r.total).toBeLessThanOrEqual(40);
+    expect(r.violations.join(" ")).toContain('shortTitle ("countersues")');
+  });
+
+  it("citação em inglês é pega mesmo dentro de um slide longo em português", () => {
+    const o = perfectOutput();
+    o.slides![1] = {
+      slideType: "quote",
+      lead: "O que disseram",
+      body: "A empresa descreveu o caso com uma imagem forte em sua ação judicial contra a rival e pediu indenização por danos à sua reputação no mercado de tecnologia.",
+      quote: {
+        text: "Apple set quite a trap for employees. They thought they would work in Cupertino.",
+        author: "OpenAI",
+        role: "em sua ação judicial",
+      },
+    };
+    const r = scoreOutput(o, MEDIUM_TARGET, HANDLE);
+    expect(r.breakdown.language).toBe(0);
+    expect(r.violations.join(" ")).toContain("citação");
   });
 });

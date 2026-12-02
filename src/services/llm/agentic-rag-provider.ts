@@ -11,6 +11,8 @@ import { classifyCategory, type CategoriesConfig } from "@/lib/categories";
 import type { NewsItem } from "@/types";
 import { computeContentTarget } from "./content-target";
 import type { LlmOutput, LlmProvider } from "./llm-provider";
+import { canComplete, repairLanguage } from "./language-repair";
+import { dropRepeatedSlides } from "./repetition-check";
 import { scoreOutput, type ScoreResult } from "./quality-scorer";
 
 export interface AgenticRagDeps {
@@ -99,6 +101,9 @@ export class AgenticRagProvider implements LlmProvider {
     const sourceText = item.content ?? item.summary;
     const target = computeContentTarget(sourceText.length);
     const handle = this.handle;
+    // Referência temporal (DEC-032): hoje e a data da notícia — anos fora disso
+    // e fora do texto-fonte são reprovados pelo verificador.
+    const yearContext = { today: new Date(), publishedAt: item.publishedAt };
     const queryText = `${item.title}\n${sourceText.slice(0, 500)}`;
 
     const trace: AttemptTrace[] = [];
@@ -118,8 +123,37 @@ export class AgenticRagProvider implements LlmProvider {
       const enrichedItem: NewsItem = guidance.length
         ? { ...item, learnedGuidance: guidance }
         : item;
-      const output = await this.inner.summarize(enrichedItem);
-      const score = scoreOutput(output, target, handle, sourceText);
+      let output = await this.inner.summarize(enrichedItem);
+      // Slides que repetem a mesma informação saem antes de avaliar (DEC-033):
+      // o leitor nunca vê duas páginas iguais, mesmo que o modelo insista.
+      const tidy = dropRepeatedSlides(
+        output.slides ?? [],
+        target.minSlideCount,
+        output.shortTitle,
+      );
+      if (tidy.dropped > 0) {
+        logger.info(
+          { dropped: tidy.dropped, before: output.slides?.length ?? 0 },
+          "Agentic RAG: slides repetidos removidos",
+        );
+        output = { ...output, slides: tidy.slides };
+      }
+      let score = scoreOutput(output, target, handle, sourceText, yearContext);
+
+      // R0 (DEC-031): inglês vazando → traduz só os campos afetados com o
+      // mesmo modelo, em vez de gastar uma geração inteira (que repete o erro
+      // com frequência). Reavalia depois; falha do reparo é inofensiva.
+      if (score.breakdown.language === 0 && canComplete(this.inner)) {
+        const fixed = await repairLanguage(output, this.inner);
+        if (fixed.repaired.length > 0) {
+          logger.info(
+            { repaired: fixed.repaired, failed: fixed.failed },
+            "Agentic RAG: inglês traduzido pelo reparo de idioma",
+          );
+          output = fixed.output;
+          score = scoreOutput(output, target, handle, sourceText, yearContext);
+        }
+      }
 
       trace.push({
         attempt,

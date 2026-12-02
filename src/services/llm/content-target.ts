@@ -19,8 +19,14 @@ export type ContentTier =
 
 export interface ContentTarget {
   tier: ContentTier;
-  /** Quantidade de slides de CORPO pedida ao LLM (a capa é sempre +1, fora daqui). */
+  /**
+   * MÁXIMO de slides de CORPO (a capa é sempre +1, fora daqui). Desde a DEC-033
+   * é teto, não meta: o modelo usa quantos os FATOS sustentarem, entre
+   * `minSlideCount` e este número — slide repetido é pior que slide a menos.
+   */
   slideCount: number;
+  /** Mínimo de slides de corpo aceitos sem penalidade. */
+  minSlideCount: number;
   minWordsPerSlide: number;
   maxWordsPerSlide: number;
   /** Faixa de frases pedida para a legenda. */
@@ -49,6 +55,7 @@ const TIERS: readonly TierRule[] = [
     target: {
       tier: "limited",
       slideCount: 2,
+      minSlideCount: 2,
       // Conteúdo magro: 2 frases sólidas por slide (~20-40 palavras)
       minWordsPerSlide: 20,
       maxWordsPerSlide: 40,
@@ -61,8 +68,9 @@ const TIERS: readonly TierRule[] = [
     target: {
       tier: "medium",
       slideCount: 4,
-      // Conteúdo médio: 2-3 frases por slide (~30-55 palavras)
-      minWordsPerSlide: 30,
+      minSlideCount: 3,
+      // Conteúdo médio: 2-3 frases por slide (~25-55 palavras)
+      minWordsPerSlide: 25,
       maxWordsPerSlide: 55,
       captionSentences: { min: 4, max: 6 },
       captionMinChars: 380,
@@ -72,9 +80,10 @@ const TIERS: readonly TierRule[] = [
     minChars: 2000,
     target: {
       tier: "rich",
-      slideCount: 6,
-      // Conteúdo rico: 2-4 frases por slide (~35-60 palavras)
-      minWordsPerSlide: 35,
+      slideCount: 5,
+      minSlideCount: 3,
+      // Conteúdo rico: 2-4 frases por slide (~30-60 palavras)
+      minWordsPerSlide: 30,
       maxWordsPerSlide: 60,
       captionSentences: { min: 5, max: 7 },
       captionMinChars: 550,
@@ -84,9 +93,10 @@ const TIERS: readonly TierRule[] = [
     minChars: 4000,
     target: {
       tier: "extensive",
-      slideCount: 8,
-      // Conteúdo extenso: 3-4 frases por slide (~40-65 palavras)
-      minWordsPerSlide: 40,
+      slideCount: 6,
+      minSlideCount: 4,
+      // Conteúdo extenso: 3-4 frases por slide (~32-65 palavras)
+      minWordsPerSlide: 32,
       maxWordsPerSlide: 65,
       captionSentences: { min: 6, max: 8 },
       captionMinChars: 700,
@@ -96,9 +106,10 @@ const TIERS: readonly TierRule[] = [
     minChars: 7000,
     target: {
       tier: "maximum",
-      slideCount: 9,
-      // Conteúdo máximo: 3-4 frases por slide (~40-70 palavras)
-      minWordsPerSlide: 40,
+      slideCount: 7,
+      minSlideCount: 4,
+      // Conteúdo máximo: 3-4 frases por slide (~35-70 palavras)
+      minWordsPerSlide: 35,
       maxWordsPerSlide: 70,
       captionSentences: { min: 7, max: 9 },
       captionMinChars: 850,

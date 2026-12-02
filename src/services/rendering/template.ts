@@ -3,162 +3,34 @@ import type {
   PostData,
   PostFormat,
   RenderTheme,
-  SlideType,
   TemplateVariant,
 } from "@/types";
-
-/**
- * Nó de layout no formato que o Satori consome (mesma forma de um elemento
- * React: `{ type, props }`). Mantemos como objeto puro para o template ser uma
- * função testável, sem JSX nem dependência de runtime de renderização.
- */
-export interface TemplateNode {
-  type: "div" | "img" | "span";
-  props: {
-    style: Record<string, unknown>;
-    children?: TemplateNode[] | string;
-    src?: string;
-  };
-}
+import { buildStyledTemplate } from "./styles";
+import {
+  box,
+  clampText,
+  fitComparisonValueSize,
+  fitQuoteText,
+  fitSlideText,
+  fitStatValue,
+  fitTitle,
+  MONO,
+  pad2,
+  resolveArchetype,
+  text,
+  VARIANT_LABEL,
+  type TemplateNode,
+} from "./template-kit";
 
 export type { RenderTheme };
-
-/** Rótulo de categoria exibido entre colchetes no header (brand guide sec 3). */
-const VARIANT_LABEL: Partial<Record<TemplateVariant, string>> = {
-  default: "IA",
-  breaking: "LANÇAMENTO",
-  data: "ANALYTICS",
-  business: "NEGÓCIOS",
-};
-
-/** Família monoespaçada — tudo que é "dado/sistema" (brand guide sec 4). */
-const MONO = "JetBrains Mono";
-
-/** Zero-padding do contador de slides (`01/06`) e do índice na margem. */
-const pad2 = (n: number): string => String(n).padStart(2, "0");
-
-/** Normaliza espaços e trunca com reticências (robustez de layout). */
-function clampText(value: string, max: number): string {
-  const normalized = value.trim().replace(/\s+/g, " ");
-  return normalized.length > max
-    ? `${normalized.slice(0, max - 1).trimEnd()}…`
-    : normalized;
-}
-
-/**
- * Ajusta a manchete ao espaço (robustez — o layout aguenta título de 4 ou de 40
- * palavras). Tamanho da fonte por faixa de comprimento; títulos absurdos são
- * truncados com reticências. Espaços em branco são normalizados.
- */
-export function fitTitle(title: string): { text: string; fontSize: number } {
-  const text = clampText(title, 200);
-
-  let fontSize: number;
-  if (text.length <= 36) fontSize = 84;
-  else if (text.length <= 70) fontSize = 66;
-  else if (text.length <= 120) fontSize = 52;
-  else fontSize = 42;
-
-  return { text, fontSize };
-}
-
-export interface FittedSlideText {
-  leadText: string;
-  leadSize: number;
-  bodyText: string;
-  bodySize: number;
-}
-
-/**
- * Ajusta o gancho (`lead`) + parágrafo (`body`) do slide de corpo ao espaço.
- * As duas fontes encolhem juntas conforme o texto cresce (o conjunto precisa
- * caber sem overflow); o gancho fica sempre maior que o parágrafo, dando
- * hierarquia. Textos absurdos são truncados com reticências (robustez).
- */
-export function fitSlideText(lead: string, body: string): FittedSlideText {
-  const leadText = clampText(lead, 70);
-  const bodyText = clampText(body, 360);
-
-  const combined = leadText.length + bodyText.length;
-  let bodySize: number;
-  if (combined <= 130) bodySize = 52;
-  else if (combined <= 220) bodySize = 46;
-  else if (combined <= 320) bodySize = 39;
-  else bodySize = 33;
-
-  return {
-    leadText,
-    leadSize: Math.round(bodySize * 1.28),
-    bodyText,
-    bodySize,
-  };
-}
-
-/**
- * Ajusta o valor gigante do arquétipo Estatística (brand guide sec 6.3).
- * Mono 700, encolhe por comprimento; retrato tem mais altura → escala maior.
- */
-export function fitStatValue(
-  value: string,
-  format: PostFormat,
-): { text: string; fontSize: number } {
-  const text = clampText(value, 16);
-  const portrait = format === "portrait";
-
-  let fontSize: number;
-  if (text.length <= 4) fontSize = portrait ? 220 : 170;
-  else if (text.length <= 7) fontSize = portrait ? 180 : 140;
-  else if (text.length <= 11) fontSize = portrait ? 140 : 110;
-  else fontSize = portrait ? 104 : 88;
-
-  return { text, fontSize };
-}
-
-/**
- * Ajusta o texto do arquétipo Citação (brand guide sec 6.5) por comprimento.
- */
-export function fitQuoteText(text: string): { text: string; fontSize: number } {
-  const clamped = clampText(text, 360);
-
-  let fontSize: number;
-  if (clamped.length <= 120) fontSize = 56;
-  else if (clamped.length <= 200) fontSize = 50;
-  else if (clamped.length <= 300) fontSize = 44;
-  else fontSize = 40;
-
-  return { text: clamped, fontSize };
-}
-
-/**
- * Tamanho dos valores das duas colunas da Comparação (brand guide sec 6.4) —
- * o MAIOR dos dois manda (colunas simétricas, mesma escala nos dois lados).
- */
-export function fitComparisonValueSize(left: string, right: string): number {
-  const len = Math.max(clampText(left, 40).length, clampText(right, 40).length);
-  if (len <= 8) return 96;
-  if (len <= 14) return 72;
-  if (len <= 22) return 52;
-  return 40;
-}
-
-/** Atalho para nós span com texto. */
-function text(children: string, style: Record<string, unknown>): TemplateNode {
-  return { type: "span", props: { style, children } };
-}
-
-/** Atalho para nós div (Satori exige display:flex em containers). */
-function box(
-  style: Record<string, unknown>,
-  children?: TemplateNode[],
-): TemplateNode {
-  return {
-    type: "div",
-    props: {
-      style: { display: "flex", ...style },
-      ...(children ? { children } : {}),
-    },
-  };
-}
+export type { FittedSlideText, TemplateNode } from "./template-kit";
+export {
+  fitComparisonValueSize,
+  fitQuoteText,
+  fitSlideText,
+  fitStatValue,
+  fitTitle,
+} from "./template-kit";
 
 /** Estilo compartilhado do eyebrow (rótulo Mono uppercase de cada slide). */
 function eyebrowStyle(colors: RenderTheme["colors"]): Record<string, unknown> {
@@ -173,20 +45,19 @@ function eyebrowStyle(colors: RenderTheme["colors"]): Record<string, unknown> {
 }
 
 /**
- * Resolve o arquétipo efetivo do slide. `slideType` explícito vale, mas com
- * salvaguarda: arquétipos que exigem dados dedicados (stat/comparison/quote)
- * caem para "context" quando o campo não veio — layout nunca quebra por dado
- * faltando. Sem `slideType` (rascunhos antigos): com `body` é contexto, sem
- * `body` é capa — o comportamento anterior.
+ * Monta a árvore de layout do slide (função pura). Despacha pelo estilo visual
+ * (`data.style`, DEC-030): "terminal" (padrão, abaixo) ou um dos estilos de
+ * `./styles`. Estilo desconhecido/ausente → terminal (layout nunca quebra).
  */
-function resolveArchetype(data: PostData): SlideType {
-  const declared = data.slideType;
-  if (declared === "stat" && data.stat) return "stat";
-  if (declared === "comparison" && data.comparison) return "comparison";
-  if (declared === "quote" && data.quote) return "quote";
-  if (declared === "cover") return "cover";
-  if (declared === "closing") return "closing";
-  return data.body ? "context" : "cover";
+export function buildTemplate(
+  data: PostData,
+  format: PostFormat,
+  theme: RenderTheme,
+): TemplateNode {
+  return (
+    buildStyledTemplate(data, format, theme) ??
+    buildTerminalTemplate(data, format, theme)
+  );
 }
 
 /**
@@ -208,7 +79,7 @@ function resolveArchetype(data: PostData): SlideType {
  *   quebra); imagem de fundo ausente/ruim → fundo sólido; arquétipo sem os
  *   dados dedicados → cai para contexto.
  */
-export function buildTemplate(
+function buildTerminalTemplate(
   data: PostData,
   format: PostFormat,
   theme: RenderTheme,

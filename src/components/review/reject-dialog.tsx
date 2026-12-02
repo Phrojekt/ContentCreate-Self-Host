@@ -8,6 +8,7 @@ import {
   REJECTION_REASONS,
   type RejectionReason,
 } from "@/constants/rejection";
+import { BusyLabel } from "@/components/ui/busy-label";
 
 export interface RejectChoice {
   reason?: RejectionReason;
@@ -74,7 +75,11 @@ export function RejectDialog({
             }
             className={btnDanger}
           >
-            {busy ? "Descartando…" : "Descartar rascunho"}
+            <BusyLabel
+              busy={busy}
+              label="Descartar rascunho"
+              busyLabel="Descartando…"
+            />
           </button>
         </>
       }

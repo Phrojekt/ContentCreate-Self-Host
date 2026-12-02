@@ -1,6 +1,10 @@
 import { QUALITY_MIN_SCORE } from "@/constants/quality";
-import { looksLikeEnglish } from "./language-check";
+import { clarityIssues } from "./clarity-check";
+import { englishLeak, type LeakKind } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
+import { unsupportedYears, type YearContext } from "./year-check";
+import { quantityMismatches } from "./fact-check";
+import { repeatedSlidePairs } from "./repetition-check";
 import type { ContentTarget } from "./content-target";
 import type { LlmOutput } from "./llm-provider";
 import type { SlideContent } from "@/types";
@@ -16,6 +20,28 @@ export interface ScoreBreakdown {
   language: number; // 20 pts (R0 — vazamento de inglês)
   originality: number; // 15 pts (R2 — cópia literal da fonte)
   archetypeVariety: number; // 10 pts (brand guide sec 8 — arquétipos variados)
+  /**
+   * 10 pts (R6 — clareza didática). PENALIDADE: entra no total como
+   * `clarity − 10`, então texto claro não "ganha" pontos extras; texto com
+   * frases telegráficas/soltas/de efeito perde até 10.
+   */
+  clarity: number;
+  /**
+   * 10 pts (R1 — anos sem lastro, DEC-032). PENALIDADE como `clarity`: entra no
+   * total como `yearGuard − 10`; um ano que não está na matéria derruba a nota
+   * abaixo do piso (teto 85) para o loop regenerar com o feedback.
+   */
+  yearGuard: number;
+  /**
+   * 10 pts (DEC-033) — PENALIDADE: slides que repetem a mesma informação
+   * (−5 por par, teto 85 se houver qualquer um).
+   */
+  repetition: number;
+  /**
+   * 10 pts (R1, DEC-033) — PENALIDADE: número da matéria com a unidade trocada
+   * ("seis semanas" → "6 meses"). Teto 70: é erro de fato.
+   */
+  factGuard: number;
 }
 
 export interface ScoreResult {
@@ -88,28 +114,39 @@ function normalizeForBanCheck(text: string): string {
  */
 function collectTextUnits(
   output: LlmOutput,
-): { label: string; text: string }[] {
-  const units: { label: string; text: string }[] = [];
+): { label: string; text: string; kind: LeakKind }[] {
+  const units: { label: string; text: string; kind: LeakKind }[] = [];
   if (output.shortTitle?.trim()) {
-    units.push({ label: "shortTitle", text: output.shortTitle });
+    units.push({ label: "shortTitle", text: output.shortTitle, kind: "short" });
   }
   if (output.caption?.trim()) {
-    units.push({ label: "caption", text: output.caption });
+    units.push({ label: "caption", text: output.caption, kind: "text" });
   }
   (output.slides ?? []).forEach((s, i) => {
-    const text = [
-      s.lead,
+    const label = `slide ${i + 1}`;
+    // Gancho e rótulos são curtos: 1 marcador de inglês já é vazamento.
+    const short = [s.lead, s.eyebrow, s.stat?.label].filter(Boolean).join(" ");
+    if (short.trim()) {
+      units.push({ label: `${label} (gancho)`, text: short, kind: "short" });
+    }
+    // A citação é avaliada SOZINHA: dentro do slide ela se diluía e escapava.
+    if (s.quote?.text?.trim()) {
+      units.push({
+        label: `${label} (citação)`,
+        text: s.quote.text,
+        kind: "quote",
+      });
+    }
+    const body = [
       s.body,
-      s.eyebrow,
-      s.stat?.label,
       s.stat?.supporting,
       s.comparison?.leftDetail,
       s.comparison?.rightDetail,
-      s.quote?.text,
+      s.quote?.role,
     ]
       .filter(Boolean)
       .join(" ");
-    if (text.trim()) units.push({ label: `slide ${i + 1}`, text });
+    if (body.trim()) units.push({ label, text: body, kind: "text" });
   });
   return units;
 }
@@ -140,18 +177,23 @@ export function scoreOutput(
   target: ContentTarget,
   handle: string,
   sourceText?: string,
+  /** Referência temporal para o guarda de anos (hoje e data da notícia). */
+  yearContext?: YearContext,
 ): ScoreResult {
   const violations: string[] = [];
   const slides = output.slides ?? [];
   let hardCap = 100;
 
   // ─── 1. Contagem de slides (15 pts) ───────────────────────────────────────
+  // Faixa, não número exato (DEC-033): o modelo usa os slides que os fatos
+  // sustentam — cobrar um total fixo era o que empurrava para o enchimento.
   let slideCount = 0;
-  if (slides.length === target.slideCount) {
+  const minSlides = Math.min(target.minSlideCount, target.slideCount);
+  if (slides.length >= minSlides && slides.length <= target.slideCount) {
     slideCount = 15;
   } else {
     violations.push(
-      `Slides: esperado ${target.slideCount}, obtido ${slides.length}`,
+      `Slides: esperado de ${minSlides} a ${target.slideCount}, obtido ${slides.length}`,
     );
   }
 
@@ -254,12 +296,19 @@ export function scoreOutput(
   // ─── 8. Idioma PT-BR (20 pts, R0) — gate rígido ───────────────────────────
   // Não é ponto que outra dimensão compensa: inglês vazando é reprovação, ponto.
   let language = 20;
-  const englishUnits = textUnits.filter((u) => looksLikeEnglish(u.text));
+  const englishUnits = textUnits
+    .map((u) => ({ u, leak: englishLeak(u.text, u.kind) }))
+    .filter((x) => x.leak.leaked);
   if (englishUnits.length > 0) {
     language = 0;
     hardCap = Math.min(hardCap, 40);
     violations.push(
-      `R0 violado: conteúdo em inglês detectado em ${englishUnits.map((u) => u.label).join(", ")} — marcadores fortes de inglês encontrados`,
+      `R0 violado: conteúdo em inglês detectado em ${englishUnits
+        .map(
+          ({ u, leak }) =>
+            `${u.label}${leak.evidence.length ? ` ("${leak.evidence.slice(0, 3).join('", "')}")` : ""}`,
+        )
+        .join(", ")} — traduza para português do Brasil`,
     );
   }
 
@@ -318,6 +367,77 @@ export function scoreOutput(
     archetypeVariety = Math.max(0, archetypeVariety);
   }
 
+  // ─── 11. Clareza didática (R6) — penalidade até 10 pts ─────────────────────
+  const clarityPerSlide = slides.length > 0 ? 10 / slides.length : 0;
+  let clarity = 10;
+  slides.forEach((s, i) => {
+    const issues = clarityIssues(`Slide ${i + 1}`, s.body ?? "");
+    if (issues.length > 0) {
+      clarity -= clarityPerSlide;
+      violations.push(...issues.map((x) => `Clareza — ${x.message}`));
+    }
+  });
+  const captionIssues = clarityIssues(
+    "Legenda",
+    (output.caption ?? "").replace(/\s*Fonte:[\s\S]*$/i, ""),
+    4,
+  );
+  if (captionIssues.length > 0) {
+    clarity -= 2;
+    violations.push(...captionIssues.map((x) => `Clareza — ${x.message}`));
+  }
+  clarity = Math.max(0, Math.round(clarity));
+
+  // ─── 12. Anos sem lastro (R1, DEC-032) — só com texto-fonte ────────────────
+  let yearGuard = 10;
+  if (sourceText) {
+    const postText = textUnits.map((u) => u.text).join("\n");
+    const bad = unsupportedYears(postText, sourceText, yearContext);
+    if (bad.length > 0) {
+      yearGuard = 0;
+      hardCap = Math.min(hardCap, 85);
+      const hoje = (yearContext?.today ?? new Date()).getFullYear();
+      violations.push(
+        `Ano ${bad.join(", ")} não aparece na matéria (R1) — hoje é ${hoje}; não suponha o ano e use só anos que estão no texto-fonte`,
+      );
+    }
+  }
+
+  // ─── 13. Repetição entre slides (DEC-033) ──────────────────────────────────
+  let repetition = 10;
+  const repeated = repeatedSlidePairs(slides, output.shortTitle ?? "");
+  if (repeated.length > 0) {
+    repetition = Math.max(0, 10 - repeated.length * 5);
+    hardCap = Math.min(hardCap, 85);
+    violations.push(
+      `Repetição: ${repeated
+        .map(
+          (p) => `slides ${p.a + 1} e ${p.b + 1} ("${p.shared.join('", "')}")`,
+        )
+        .join(
+          "; ",
+        )} dizem a mesma coisa — cada slide traz um fato NOVO; se os fatos acabarem, use menos slides`,
+    );
+  }
+
+  // ─── 14. Unidade trocada (R1, DEC-033) — só com texto-fonte ─────────────────
+  let factGuard = 10;
+  if (sourceText) {
+    const postText = textUnits.map((u) => u.text).join("\n");
+    const swapped = quantityMismatches(postText, sourceText);
+    if (swapped.length > 0) {
+      factGuard = 0;
+      hardCap = Math.min(hardCap, 70);
+      violations.push(
+        `Número trocado (R1): ${swapped
+          .map((m) => `"${m.post}" — a matéria diz "${m.source}"`)
+          .join(
+            "; ",
+          )} — copie a quantidade e a unidade exatamente como estão no texto`,
+      );
+    }
+  }
+
   const rawTotal =
     slideCount +
     leadQuality +
@@ -328,7 +448,11 @@ export function scoreOutput(
     shortTitle +
     language +
     originality +
-    archetypeVariety;
+    archetypeVariety +
+    (clarity - 10) +
+    (yearGuard - 10) +
+    (repetition - 10) +
+    (factGuard - 10);
   const total = Math.min(100, hardCap, rawTotal);
 
   return {
@@ -345,6 +469,10 @@ export function scoreOutput(
       language,
       originality,
       archetypeVariety,
+      clarity,
+      yearGuard,
+      repetition,
+      factGuard,
     },
     violations,
   };

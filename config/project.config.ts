@@ -31,6 +31,10 @@ export const projectConfig = {
         muted: "#7C879E", // corpo secundário, legendas, fonte/data
         accent: "#7C8CFF", // índigo — IA geral (default)
         overlay: "rgba(10, 12, 18, 0.78)", // véu sobre imagem — igual em todas
+        // Tons claros (DEC-030) — estilos de fundo claro (Editorial, Jornal…).
+        paper: "#F5F2EA", // papel
+        ink: "#15171C", // tinta (texto principal)
+        inkMuted: "#555B66", // texto secundário sobre o papel
       },
     } satisfies RenderTheme,
   },

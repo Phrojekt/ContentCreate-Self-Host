@@ -1,0 +1,347 @@
+// Primitivas compartilhadas pelos estilos de template (DEC-030). Tudo puro:
+// recebe dados, devolve nós de layout no formato que o Satori consome.
+
+import type {
+  PostData,
+  PostFormat,
+  RenderTheme,
+  SlideType,
+  TemplateVariant,
+} from "@/types";
+
+/**
+ * Nó de layout no formato que o Satori consome (mesma forma de um elemento
+ * React: `{ type, props }`). Mantemos como objeto puro para o template ser uma
+ * função testável, sem JSX nem dependência de runtime de renderização.
+ */
+export interface TemplateNode {
+  type: "div" | "img" | "span";
+  props: {
+    style: Record<string, unknown>;
+    children?: TemplateNode[] | string;
+    src?: string;
+  };
+}
+
+/** Família monoespaçada — tudo que é "dado/sistema" (brand guide sec 4). */
+export const MONO = "JetBrains Mono";
+/** Serifada de display (estilos editoriais — DEC-030). Pesos 400/600/800 + itálico. */
+export const SERIF = "Fraunces";
+/** Geométrica de display (cartaz/tecnologia — DEC-030). Pesos 500/700. */
+export const GROTESK = "Space Grotesk";
+
+/** Rótulo de categoria de fábrica (brand guide sec 3). */
+export const VARIANT_LABEL: Partial<Record<TemplateVariant, string>> = {
+  default: "IA",
+  breaking: "LANÇAMENTO",
+  data: "ANALYTICS",
+  business: "NEGÓCIOS",
+};
+
+/** Zero-padding do contador de slides (`01/06`) e do índice na margem. */
+export const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+/** Normaliza espaços e trunca com reticências (robustez de layout). */
+export function clampText(value: string, max: number): string {
+  const normalized = value.trim().replace(/\s+/g, " ");
+  return normalized.length > max
+    ? `${normalized.slice(0, max - 1).trimEnd()}…`
+    : normalized;
+}
+
+/** Atalho para nós span com texto. */
+export function text(
+  children: string,
+  style: Record<string, unknown>,
+): TemplateNode {
+  return { type: "span", props: { style, children } };
+}
+
+/** Atalho para nós div (Satori exige display:flex em containers). */
+export function box(
+  style: Record<string, unknown>,
+  children?: TemplateNode[],
+): TemplateNode {
+  return {
+    type: "div",
+    props: {
+      style: { display: "flex", ...style },
+      ...(children ? { children } : {}),
+    },
+  };
+}
+
+/** Imagem posicionada (fundo ou bloco), sempre com `objectFit: cover`. */
+export function image(
+  src: string,
+  style: Record<string, unknown>,
+): TemplateNode {
+  return {
+    type: "img",
+    props: { src, style: { objectFit: "cover", ...style } },
+  };
+}
+
+// ------------------------------------------------------------------- textos
+
+/**
+ * Ajusta a manchete ao espaço (robustez — o layout aguenta título de 4 ou de 40
+ * palavras). Tamanho da fonte por faixa de comprimento; títulos absurdos são
+ * truncados com reticências. `scale` deixa cada estilo usar a mesma régua
+ * com outra presença (ex.: 1.15 no estilo Manchete).
+ */
+export function fitTitle(
+  title: string,
+  scale = 1,
+): { text: string; fontSize: number } {
+  const text = clampText(title, 200);
+
+  let fontSize: number;
+  if (text.length <= 36) fontSize = 84;
+  else if (text.length <= 70) fontSize = 66;
+  else if (text.length <= 120) fontSize = 52;
+  else fontSize = 42;
+
+  return { text, fontSize: Math.round(fontSize * scale) };
+}
+
+export interface FittedSlideText {
+  leadText: string;
+  leadSize: number;
+  bodyText: string;
+  bodySize: number;
+}
+
+/**
+ * Ajusta o gancho (`lead`) + parágrafo (`body`) do slide de corpo ao espaço.
+ * As duas fontes encolhem juntas conforme o texto cresce (o conjunto precisa
+ * caber sem overflow); o gancho fica sempre maior que o parágrafo, dando
+ * hierarquia. Textos absurdos são truncados com reticências (robustez).
+ */
+export function fitSlideText(lead: string, body: string): FittedSlideText {
+  const leadText = clampText(lead, 70);
+  const bodyText = clampText(body, 360);
+
+  const combined = leadText.length + bodyText.length;
+  let bodySize: number;
+  if (combined <= 130) bodySize = 52;
+  else if (combined <= 220) bodySize = 46;
+  else if (combined <= 320) bodySize = 39;
+  else bodySize = 33;
+
+  return {
+    leadText,
+    leadSize: Math.round(bodySize * 1.28),
+    bodyText,
+    bodySize,
+  };
+}
+
+/**
+ * Ajusta o valor gigante do arquétipo Estatística (brand guide sec 6.3).
+ * Encolhe por comprimento; retrato tem mais altura → escala maior.
+ */
+export function fitStatValue(
+  value: string,
+  format: PostFormat,
+): { text: string; fontSize: number } {
+  const text = clampText(value, 16);
+  const portrait = format === "portrait";
+
+  let fontSize: number;
+  if (text.length <= 4) fontSize = portrait ? 220 : 170;
+  else if (text.length <= 7) fontSize = portrait ? 180 : 140;
+  else if (text.length <= 11) fontSize = portrait ? 140 : 110;
+  else fontSize = portrait ? 104 : 88;
+
+  return { text, fontSize };
+}
+
+/** Ajusta o texto do arquétipo Citação (brand guide sec 6.5) por comprimento. */
+export function fitQuoteText(text: string): { text: string; fontSize: number } {
+  const clamped = clampText(text, 360);
+
+  let fontSize: number;
+  if (clamped.length <= 120) fontSize = 56;
+  else if (clamped.length <= 200) fontSize = 50;
+  else if (clamped.length <= 300) fontSize = 44;
+  else fontSize = 40;
+
+  return { text: clamped, fontSize };
+}
+
+/**
+ * Tamanho dos valores das duas colunas da Comparação (brand guide sec 6.4) —
+ * o MAIOR dos dois manda (colunas simétricas, mesma escala nos dois lados).
+ */
+export function fitComparisonValueSize(left: string, right: string): number {
+  const len = Math.max(clampText(left, 40).length, clampText(right, 40).length);
+  if (len <= 8) return 96;
+  if (len <= 14) return 72;
+  if (len <= 22) return 52;
+  return 40;
+}
+
+/**
+ * Resolve o arquétipo efetivo do slide. `slideType` explícito vale, mas com
+ * salvaguarda: arquétipos que exigem dados dedicados (stat/comparison/quote)
+ * caem para "context" quando o campo não veio — layout nunca quebra por dado
+ * faltando. Sem `slideType` (rascunhos antigos): com `body` é contexto, sem
+ * `body` é capa — o comportamento anterior.
+ */
+export function resolveArchetype(data: PostData): SlideType {
+  const declared = data.slideType;
+  if (declared === "stat" && data.stat) return "stat";
+  if (declared === "comparison" && data.comparison) return "comparison";
+  if (declared === "quote" && data.quote) return "quote";
+  if (declared === "cover") return "cover";
+  if (declared === "closing") return "closing";
+  return data.body ? "context" : "cover";
+}
+
+/** Hashtags visíveis no slide (máx. 5, sempre com `#`). */
+export function visibleHashtags(data: PostData): string[] {
+  return (data.hashtags ?? [])
+    .slice(0, 5)
+    .map((h) => (h.startsWith("#") ? h : `#${h}`));
+}
+
+// -------------------------------------------------------------------- cores
+
+function parseHex(hex: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1]!, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+const toHex = (rgb: [number, number, number]): string =>
+  `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
+
+/** Mistura `a` com `b` (`t` = peso de `b`, 0–1). Cor inválida → `a`. */
+export function mix(a: string, b: string, t: number): string {
+  const ca = parseHex(a);
+  const cb = parseHex(b);
+  if (!ca || !cb) return a;
+  return toHex([
+    ca[0] + (cb[0] - ca[0]) * t,
+    ca[1] + (cb[1] - ca[1]) * t,
+    ca[2] + (cb[2] - ca[2]) * t,
+  ]);
+}
+
+/** Luminância relativa WCAG (0 = preto, 1 = branco). */
+export function luminance(hex: string): number {
+  const c = parseHex(hex);
+  if (!c) return 0;
+  const [r, g, b] = c.map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Razão de contraste WCAG entre duas cores. */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [
+    number,
+    number,
+  ];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * Escurece (ou clareia) `color` até atingir `min` de contraste sobre `bg`.
+ * Usado nos estilos claros: os accents da marca foram calibrados para fundo
+ * escuro e somem sobre papel — aqui viram a versão legível do mesmo matiz.
+ */
+export function readableOn(color: string, bg: string, min = 4.5): string {
+  if (contrast(color, bg) >= min) return color;
+  const target = luminance(bg) > 0.5 ? "#000000" : "#FFFFFF";
+  for (let t = 0.1; t <= 1; t += 0.05) {
+    const candidate = mix(color, target, t);
+    if (contrast(candidate, bg) >= min) return candidate;
+  }
+  return target;
+}
+
+/** `#RRGGBB` → `rgba(r, g, b, a)` (cor inválida → a própria string). */
+export function alpha(hex: string, a: number): string {
+  const c = parseHex(hex);
+  return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})` : hex;
+}
+
+/** Texto escuro ou claro, o que tiver mais contraste sobre `bg`. */
+export function inkFor(
+  bg: string,
+  dark = "#0A0C12",
+  light = "#FFFFFF",
+): string {
+  return contrast(dark, bg) >= contrast(light, bg) ? dark : light;
+}
+
+/** Tons claros de fábrica (DEC-030) — iguais ao padrão em config/. */
+export const DEFAULT_LIGHT = {
+  paper: "#F5F2EA",
+  ink: "#15171C",
+  inkMuted: "#555B66",
+} as const;
+
+/**
+ * Tons claros efetivos do tema (editáveis na Identidade). Cada estilo claro
+ * deriva as suas variações daqui (`mix` com branco/preto), então trocar o
+ * papel ou a tinta na plataforma muda todos os estilos claros juntos.
+ */
+export function lightTones(theme: RenderTheme): {
+  paper: string;
+  ink: string;
+  inkMuted: string;
+  /** Papel clareado (cartões/folhas brancas sobre o papel). */
+  sheet: string;
+  /** Linha fina sobre o papel. */
+  line: string;
+  /** Superfície levemente mais escura que o papel (painéis). */
+  panel: string;
+} {
+  const paper = theme.colors.paper ?? DEFAULT_LIGHT.paper;
+  const ink = theme.colors.ink ?? DEFAULT_LIGHT.ink;
+  const inkMuted = theme.colors.inkMuted ?? DEFAULT_LIGHT.inkMuted;
+  return {
+    paper,
+    ink,
+    inkMuted,
+    sheet: mix(paper, "#FFFFFF", 0.75),
+    line: mix(paper, ink, 0.16),
+    panel: mix(paper, ink, 0.06),
+  };
+}
+
+/**
+ * Primeiro número de um valor exibido ("1,4 dia" → 1.4, "US$ 2.300" → 2300,
+ * "−52%" → -52, "3×" → 3). Vírgula é decimal (PT-BR); ponto seguido de 3
+ * dígitos é milhar. Sem número → null. Usado pelos gráficos do Infográfico.
+ */
+export function parseDisplayNumber(value: string): number | null {
+  const m = /([-−–]?)\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?/.exec(value);
+  if (!m) return null;
+  const int = m[2]!.replace(/\./g, "");
+  const n = Number(`${int}${m[3] ? `.${m[3]}` : ""}`);
+  if (!Number.isFinite(n)) return null;
+  return m[1] ? -n : n;
+}
+
+/** Pesos carregados por família (satori-renderer) — `weightFor` encaixa no mais próximo. */
+const WEIGHTS: Record<string, number[]> = {
+  Inter: [400, 600, 700, 800],
+  "JetBrains Mono": [500, 700],
+  Fraunces: [400, 600, 800],
+  "Space Grotesk": [500, 700],
+};
+
+/** Peso disponível mais próximo do desejado (evita fallback sintético). */
+export function weightFor(family: string, desired: number): number {
+  const list = WEIGHTS[family] ?? WEIGHTS.Inter!;
+  return list.reduce((best, w) =>
+    Math.abs(w - desired) < Math.abs(best - desired) ? w : best,
+  );
+}

@@ -1,5 +1,7 @@
 import type { SlideContent } from "@/types";
+import { fixKnownEnglishTerms } from "./language-check";
 import type { LlmOutput } from "./llm-provider";
+import { mapTextFields } from "./output-text";
 
 /**
  * Remove tags HTML e colapsa espaços horizontais, preservando quebras de linha.
@@ -136,10 +138,13 @@ export function sanitizeLlmOutput(output: LlmOutput): LlmOutput {
     }
   }
 
-  return {
+  const cleaned: LlmOutput = {
     shortTitle: stripHtml(output.shortTitle),
     caption: stripHashtagsFromCaption(stripHtml(output.caption)),
     hashtags,
     slides: sanitizeSlides(output.slides),
   };
+  // Correções determinísticas de português ("AI" → "IA", "California" →
+  // "Califórnia") — o que dá para consertar sem chamar o modelo (DEC-031).
+  return mapTextFields(cleaned, fixKnownEnglishTerms);
 }

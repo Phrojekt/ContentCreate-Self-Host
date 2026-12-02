@@ -1,3 +1,5 @@
+import { postLookOf } from "@/lib/settings-schema";
+import { TEMPLATE_STYLE_IDS } from "@/constants/rendering";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -12,6 +14,8 @@ import { getDraftDetail } from "@/services/storage/draft-store";
 
 const querySchema = z.object({
   slide: z.coerce.number().int().min(1).default(1),
+  /** Prévia em outro estilo SEM salvar (seletor de estilo — DEC-030). */
+  style: z.enum(TEMPLATE_STYLE_IDS).optional(),
 });
 
 /**
@@ -27,8 +31,9 @@ export async function GET(
   try {
     const { id } = await context.params;
     const { searchParams } = new URL(request.url);
-    const { slide } = querySchema.parse({
+    const { slide, style } = querySchema.parse({
       slide: searchParams.get("slide") ?? undefined,
+      style: searchParams.get("style") ?? undefined,
     });
 
     const detail = await getDraftDetail(id);
@@ -36,10 +41,11 @@ export async function GET(
       throw new AppError("Rascunho não encontrado.", 404, "DRAFT_NOT_FOUND");
     }
 
-    const slides = buildDraftSlides(
-      detail,
-      (await getEffectiveSettings()).categories,
-    );
+    const settings = await getEffectiveSettings();
+    const slides = buildDraftSlides(detail, settings.categories, {
+      ...postLookOf(settings),
+      ...(style ? { styleOverride: style } : {}),
+    });
     if (slide > slides.length) {
       throw new AppError(
         `Slide ${slide} fora do intervalo (1–${slides.length}).`,

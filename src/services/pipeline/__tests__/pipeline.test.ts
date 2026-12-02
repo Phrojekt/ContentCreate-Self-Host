@@ -359,4 +359,44 @@ describe("runPipeline", () => {
     expect(result.afterSemantic).toBe(2); // pulou a dedup, manteve os 2
     expect(result.draftsCreated).toBe(2);
   });
+
+  it("descarta matéria antiga republicada pelo feed com data nova (DEC-032) e não a reprocessa", async () => {
+    vi.mocked(collect as MockedFunction<typeof collect>).mockResolvedValue({
+      items: [
+        newsItem(
+          "https://velha.com/a",
+          "Databricks lança recurso de machine learning para analytics",
+        ),
+        newsItem(
+          "https://nova.com/b",
+          "Snowflake anuncia novo data warehouse com inteligência artificial",
+        ),
+      ],
+      bySource: {},
+      errors: [],
+    });
+    const extractor = {
+      id: "fake",
+      extract: async () => null,
+      extractWithDate: async (url: string) => ({
+        body: null,
+        publishedAt:
+          url === "https://velha.com/a"
+            ? new Date("2024-03-10T09:00:00Z")
+            : new Date(),
+      }),
+    };
+    const llm = mockLlm();
+
+    const result = await runPipeline(llm, { extractor });
+
+    expect(llm.summarize).toHaveBeenCalledTimes(1);
+    expect(result.draftsCreated).toBe(1);
+    // A velha vira decisão terminal: marcada como processada, não volta.
+    const marked = vi.mocked(markAsProcessed).mock.calls[0]![0];
+    expect(marked.map((i) => i.url).sort()).toEqual([
+      "https://nova.com/b",
+      "https://velha.com/a",
+    ]);
+  });
 });
