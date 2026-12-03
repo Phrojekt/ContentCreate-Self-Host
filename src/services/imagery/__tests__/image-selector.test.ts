@@ -76,14 +76,14 @@ describe("selectPostImage", () => {
         imageCandidates: [
           { url: "https://cdn.p.com/a.jpg", origin: "og" },
           { url: "https://cdn.p.com/b.jpg", origin: "twitter" },
-          { url: "https://cdn.p.com/c.webp", origin: "article" },
+          { url: "https://cdn.p.com/c.avif", origin: "article" },
         ],
       }),
       { probe },
     );
     expect(sel.chosen).toBeNull();
     expect(sel.rejected).toHaveLength(3);
-    // .webp nem chega a ser baixada
+    // .avif nem chega a ser baixada
     expect(probe).toHaveBeenCalledTimes(2);
   });
 

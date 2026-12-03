@@ -11,6 +11,7 @@ import {
   IMAGE_MAX_BYTES,
 } from "@/constants/rendering";
 import { detectImageFormat, mimeOf } from "@/services/imagery/image-sniff";
+import { webpToJpeg } from "@/services/imagery/image-transcode";
 import { logger } from "@/lib/logger";
 import type {
   PostData,
@@ -281,7 +282,14 @@ export class SatoriRenderer implements PostRenderer {
       }
       // O formato vem dos BYTES, não do Content-Type: CDN que diz "image/jpeg"
       // e entrega webp quebrava a capa (layer em branco por cima do texto).
-      const mime = mimeOf(detectImageFormat(bytes));
+      const format = detectImageFormat(bytes);
+      if (format === "webp") {
+        // Sem decoder no resvg: converte para JPEG no servidor (DEC-039).
+        const jpeg = await webpToJpeg(bytes);
+        if (!jpeg) return null;
+        return `data:image/jpeg;base64,${jpeg.data.toString("base64")}`;
+      }
+      const mime = mimeOf(format);
       if (!mime) return null;
       return `data:${mime};base64,${bytes.toString("base64")}`;
     } catch {
