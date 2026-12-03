@@ -5,7 +5,7 @@ import { getDraftImageContext } from "@/services/storage/draft-store";
 import { saveNewsItemImage } from "@/services/storage/news-item-store";
 import type { DraftImageDeps } from "./draft-image";
 import type { NewsItem, ImageSelection } from "@/types";
-import { OllamaVisionJudge } from "./ollama-vision-judge";
+import { OllamaVisionJudge, resolveVisionModel } from "./ollama-vision-judge";
 import { selectPostImage, type ImageJudge } from "./image-selector";
 
 export {
@@ -25,11 +25,12 @@ export type { ImageProbe, ProbeResult } from "./image-probe";
 export { extractImageCandidates } from "./image-candidates";
 export { detectImageFormat, mimeOf, readImageDimensions } from "./image-sniff";
 
-/** Juiz visual default: Ollama multimodal se OLLAMA_VISION_MODEL estiver setado. */
+/** Juiz visual (DEC-041): ligado por padrão; OLLAMA_VISION_MODEL=off desliga. */
 export function buildImageJudge(): ImageJudge | undefined {
-  if (!env.OLLAMA_VISION_MODEL) return undefined;
+  const model = resolveVisionModel(env.OLLAMA_VISION_MODEL);
+  if (!model) return undefined;
   return new OllamaVisionJudge({
-    model: env.OLLAMA_VISION_MODEL,
+    model,
     ...(env.OLLAMA_URL ? { baseUrl: env.OLLAMA_URL } : {}),
   });
 }
