@@ -32,11 +32,12 @@ export function isAcceptedFormat(f: ImageFormat): f is RasterFormat {
   return ACCEPTED_FORMATS.has(f);
 }
 
-const EXCLUDED_EXTENSIONS = /\.(webp|avif|svg|svgz|ico|bmp|heic|heif|tiff?)$/i;
+// WebP NÃO entra aqui: é convertido para JPEG na sonda e no renderer (DEC-039).
+const EXCLUDED_EXTENSIONS = /\.(avif|svg|svgz|ico|bmp|heic|heif|tiff?)$/i;
 /** Parâmetros de CDN que FORÇAM um formato excluído (imgix, Cloudinary, WP…). */
 const FORCED_FORMAT_PARAM =
-  /(?:^|[?&])(?:fm|format|output|f|ext)=(?:webp|avif|svg)(?:&|$)/i;
-const CLOUDINARY_FORCED = /\/f_(?:webp|avif)[,/]/i;
+  /(?:^|[?&])(?:fm|format|output|f|ext)=(?:avif|svg)(?:&|$)/i;
+const CLOUDINARY_FORCED = /\/f_avif[,/]/i;
 /**
  * Caminhos que quase nunca são foto editorial: marca do portal, ícones,
  * avatares, placeholders "sem imagem", pixels de rastreio e anúncios.

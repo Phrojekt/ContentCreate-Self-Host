@@ -22,12 +22,12 @@ describe("prefilterImageUrl — peneira antes de baixar", () => {
   });
 
   it.each([
-    ["https://cdn.portal.com/foto.webp", "extensão"],
+    ["https://cdn.portal.com/foto.avif", "extensão"],
     ["https://cdn.portal.com/foto.AVIF", "extensão"],
     ["https://cdn.portal.com/arte.svg", "extensão"],
-    ["https://img.portal.com/foto.jpg?fm=webp&w=1200", "força formato"],
+    ["https://img.portal.com/foto.jpg?fm=avif&w=1200", "força formato"],
     [
-      "https://res.cloudinary.com/x/image/upload/f_webp,q_80/foto.jpg",
+      "https://res.cloudinary.com/x/image/upload/f_avif,q_80/foto.jpg",
       "força formato",
     ],
     ["https://portal.com/assets/logo-portal.png", "logo"],

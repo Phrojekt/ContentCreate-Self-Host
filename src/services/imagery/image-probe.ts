@@ -8,6 +8,7 @@ import {
 } from "@/constants/rendering";
 import { isPublicHttpUrl } from "@/lib/link-guard";
 import { isNoScrapeUrl } from "@/lib/scrape-policy";
+import { webpToJpeg } from "./image-transcode";
 import type { ImageFacts } from "./image-policy";
 import {
   detectImageFormat,
@@ -62,6 +63,24 @@ export async function probeImage(
       return { ok: false, reason: "arquivo pesado demais" };
     }
     const format = detectImageFormat(data);
+    if (format === "webp") {
+      // CDN que só serve WebP: converte para JPEG (DEC-039).
+      const jpeg = await webpToJpeg(data);
+      if (!jpeg) {
+        return { ok: false, reason: "WebP ilegível ou animado" };
+      }
+      return {
+        ok: true,
+        data: jpeg.data,
+        facts: {
+          format: "jpeg",
+          width: jpeg.width,
+          height: jpeg.height,
+          bytes: jpeg.data.byteLength,
+          animated: false,
+        },
+      };
+    }
     const dims = readImageDimensions(data, format);
     return {
       ok: true,
