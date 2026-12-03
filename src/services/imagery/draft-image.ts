@@ -3,11 +3,12 @@
 // igual: formato real JPEG/PNG/GIF, resolução e proporção — nada de webp nem
 // arquivo quebrado chegando ao renderer. A nota não barra: quem decide é o humano.
 
+import { galleryOf } from "@/lib/cover-image";
 import { AppError } from "@/lib/errors";
 import { isPublicHttpUrl } from "@/lib/link-guard";
 import { isNoScrapeUrl } from "@/lib/scrape-policy";
 import type { ImageCandidate, NewsItem, PostImageChoice } from "@/types";
-import { evaluateImageFacts, isAcceptedFormat } from "./image-policy";
+import { evaluateImageFacts, imageKey, isAcceptedFormat } from "./image-policy";
 import { probeImage, type ImageProbe } from "./image-probe";
 import { rankPostImages } from "./image-selector";
 
@@ -23,6 +24,8 @@ export interface DraftImageContext {
   source: string;
   publishedAt: Date;
   imageUrl: string | null;
+  /** Relatório atual (JSON) — a galeria e a chave `supportOff` são preservadas. */
+  imageMeta?: string | null;
 }
 
 export interface DraftImageDeps {
@@ -106,12 +109,15 @@ export async function setDraftImage(
   const ctx = await loadEditable(draftId, deps);
   const now = (deps.now ?? (() => new Date()))();
 
+  const keep = preservedMeta(ctx.imageMeta);
+
   if (url === null) {
     await deps.save(ctx.newsItemId, null, {
       checkedAt: now.toISOString(),
       chosen: null,
       rejected: [],
       manual: true,
+      ...keep(null),
     });
     return null;
   }
@@ -163,6 +169,45 @@ export async function setDraftImage(
     chosen: choice,
     rejected: [],
     manual: true,
+    ...keep(url),
   });
   return choice;
+}
+
+/**
+ * Preserva do relatório anterior a galeria (sem a foto que virou capa — não
+ * repete) e o interruptor das fotos internas.
+ */
+function preservedMeta(imageMeta: string | null | undefined) {
+  const { gallery, supportOff } = galleryOf(imageMeta);
+  return (coverUrl: string | null) => ({
+    gallery: gallery.filter(
+      (g) => !coverUrl || imageKey(g.url) !== imageKey(coverUrl),
+    ),
+    ...(supportOff ? { supportOff: true } : {}),
+  });
+}
+
+/** Liga/desliga as fotos de apoio nos slides internos (DEC-037). */
+export async function setDraftSupportPhotos(
+  draftId: string,
+  enabled: boolean,
+  deps: DraftImageDeps,
+): Promise<void> {
+  const ctx = await loadEditable(draftId, deps);
+  let meta: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = ctx.imageMeta ? JSON.parse(ctx.imageMeta) : {};
+    if (parsed && typeof parsed === "object") {
+      meta = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Relatório corrompido: recomeça só com o interruptor.
+  }
+  const { supportOff: _old, ...rest } = meta;
+  void _old;
+  await deps.save(ctx.newsItemId, ctx.imageUrl, {
+    ...rest,
+    ...(enabled ? {} : { supportOff: true }),
+  });
 }

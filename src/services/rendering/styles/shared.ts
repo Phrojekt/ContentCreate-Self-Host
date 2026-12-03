@@ -11,6 +11,7 @@ import {
   fitSlideText,
   fitStatValue,
   MONO,
+  supportPhoto,
   text,
   visibleHashtags,
   weightFor,
@@ -280,10 +281,15 @@ export function archetypeBody(
   }
 
   // Contexto e fechamento: rótulo + gancho + parágrafo.
-  const fitted = fitSlideText(data.lead ?? "", data.body ?? "");
+  const photo =
+    archetype === "context" && data.supportImageUrl
+      ? data.supportImageUrl
+      : undefined;
+  const fitted = fitSlideText(data.lead ?? "", data.body ?? "", Boolean(photo));
   const leadSize = Math.round(fitted.leadSize * o.textScale);
   const bodySize = Math.round(fitted.bodySize * o.textScale);
   const children: TemplateNode[] = [];
+  if (photo) children.push(supportPhoto(photo, o.innerWidth, format));
   if (eyebrow) children.push(eyebrowNode(eyebrow, p, o));
   if (fitted.leadText) {
     children.push(
@@ -309,7 +315,7 @@ export function archetypeBody(
   );
   return {
     fill: false,
-    node: box({ flexDirection: "column", gap: 26 }, children),
+    node: box({ flexDirection: "column", gap: photo ? 20 : 26 }, children),
   };
 }
 

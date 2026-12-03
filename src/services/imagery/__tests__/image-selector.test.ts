@@ -131,6 +131,7 @@ describe("selectPostImage", () => {
     const meta = imageMetaOf(
       {
         chosen: null,
+        gallery: [],
         rejected: Array.from({ length: 20 }, (_, i) => ({
           url: `u${i}`,
           reason: "x",

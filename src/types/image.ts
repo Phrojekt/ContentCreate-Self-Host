@@ -52,11 +52,18 @@ export interface PostImageChoice {
   relevance: number;
   /** Parecer do juiz visual, quando houver (`ImageJudge`). */
   judgeReason?: string;
+  /** Texto alternativo da página (casa a foto com o slide certo — DEC-037). */
+  alt?: string;
 }
 
 /** Resultado da seleção: a escolhida (ou nenhuma) + por que as outras caíram. */
 export interface ImageSelection {
   chosen: PostImageChoice | null;
+  /**
+   * Outras fotos válidas da matéria (paisagem, sem repetir a capa), para os
+   * slides internos (DEC-037). Ordem de nota; no máximo `GALLERY_MAX`.
+   */
+  gallery: PostImageChoice[];
   rejected: { url: string; reason: string }[];
   /** Id do juiz visual usado, se algum. */
   judge?: string;

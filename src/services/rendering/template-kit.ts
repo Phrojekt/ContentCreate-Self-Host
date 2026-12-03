@@ -8,6 +8,7 @@ import type {
   SlideType,
   TemplateVariant,
 } from "@/types";
+import { SUPPORT_PHOTO_HEIGHT } from "@/constants/rendering";
 
 /**
  * Nó de layout no formato que o Satori consome (mesma forma de um elemento
@@ -82,6 +83,24 @@ export function image(
   };
 }
 
+/**
+ * Faixa de foto de apoio no topo do miolo de um slide de contexto (DEC-037).
+ * Largura = a do miolo; altura fixa por formato; recorte `cover`.
+ */
+export function supportPhoto(
+  src: string,
+  width: number,
+  format: PostFormat,
+  radius = 14,
+): TemplateNode {
+  return image(src, {
+    width,
+    height: SUPPORT_PHOTO_HEIGHT[format],
+    borderRadius: radius,
+    flexShrink: 0,
+  });
+}
+
 // ------------------------------------------------------------------- textos
 
 /**
@@ -118,9 +137,14 @@ export interface FittedSlideText {
  * caber sem overflow); o gancho fica sempre maior que o parágrafo, dando
  * hierarquia. Textos absurdos são truncados com reticências (robustez).
  */
-export function fitSlideText(lead: string, body: string): FittedSlideText {
+export function fitSlideText(
+  lead: string,
+  body: string,
+  /** Com foto de apoio (DEC-037): menos espaço → texto mais enxuto e menor. */
+  withPhoto = false,
+): FittedSlideText {
   const leadText = clampText(lead, 70);
-  const bodyText = clampText(body, 360);
+  const bodyText = clampText(body, withPhoto ? 250 : 360);
 
   const combined = leadText.length + bodyText.length;
   let bodySize: number;
@@ -128,6 +152,7 @@ export function fitSlideText(lead: string, body: string): FittedSlideText {
   else if (combined <= 220) bodySize = 46;
   else if (combined <= 320) bodySize = 39;
   else bodySize = 33;
+  if (withPhoto) bodySize = Math.round(bodySize * 0.74);
 
   return {
     leadText,

@@ -65,6 +65,23 @@ export function CoverImagePanel({
   const [customUrl, setCustomUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showRejected, setShowRejected] = useState(false);
+  const [supportBusy, setSupportBusy] = useState(false);
+
+  async function toggleSupport() {
+    setSupportBusy(true);
+    setError(null);
+    try {
+      await callApi(`/api/drafts/${draftId}/image`, {
+        method: "PUT",
+        body: { support: info.supportOff },
+      });
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao salvar.");
+    } finally {
+      setSupportBusy(false);
+    }
+  }
 
   async function openDialog() {
     setOpen(true);
@@ -153,6 +170,51 @@ export function CoverImagePanel({
               ? "Sem foto: nenhuma imagem da matéria passou na verificação. A capa usa o layout sem foto."
               : "Sem foto na notícia. A capa usa o layout sem foto."}
         </p>
+      )}
+
+      {info.gallery.length > 0 && (
+        <div className="flex flex-col gap-2 border-t border-line-soft pt-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-medium text-ink">
+              Fotos nos slides internos
+              <span className="font-normal text-muted">
+                {" "}
+                ·{" "}
+                {info.supportOff
+                  ? "desligadas"
+                  : `${info.gallery.length} disponíveis`}
+              </span>
+            </span>
+            {editable && (
+              <button
+                type="button"
+                disabled={supportBusy}
+                aria-pressed={!info.supportOff}
+                onClick={() => void toggleSupport()}
+                className="h-8 rounded-[8px] border border-line-field bg-surface px-3 text-[13px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+              >
+                {info.supportOff ? "Ligar" : "Desligar"}
+              </button>
+            )}
+          </div>
+          <ul
+            className={`m-0 flex list-none gap-2 p-0 ${info.supportOff ? "opacity-40" : ""}`}
+          >
+            {info.gallery.map((g) => (
+              <li
+                key={g.url}
+                title={`${g.width}×${g.height} · nota ${g.score}`}
+                className="h-[44px] w-[70px] flex-none overflow-hidden rounded-md bg-line-soft"
+              >
+                <Thumb src={g.url} alt="" />
+              </li>
+            ))}
+          </ul>
+          <p className="m-0 text-xs text-muted">
+            Entram nos slides de contexto, na foto que mais combina com o texto
+            de cada um (nunca em dois slides seguidos).
+          </p>
+        </div>
       )}
 
       {info.rejected.length > 0 && (

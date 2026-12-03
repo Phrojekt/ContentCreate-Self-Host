@@ -49,6 +49,14 @@ export const IMAGE_MAX_PROBES = 5;
 /** Quantas candidatas no máximo mandar ao juiz visual (custo de LLM). */
 export const IMAGE_MAX_JUDGED = 2;
 
+// ─── Fotos nos slides internos (DEC-037) ───────────────────────────────────
+/** Fotos de apoio por carrossel (além da capa) — mais que isso vira álbum. */
+export const GALLERY_MAX = 3;
+/** Só paisagem: a faixa é larga, retrato perderia o assunto no recorte. */
+export const GALLERY_MIN_ASPECT = 1.2;
+/** Altura da faixa de foto no slide de contexto (px), por formato. */
+export const SUPPORT_PHOTO_HEIGHT = { square: 300, portrait: 400 } as const;
+
 /** Estilo visual padrão (DEC-030) — o layout original "terminal editorial". */
 export const DEFAULT_TEMPLATE_STYLE: TemplateStyle = "terminal";
 

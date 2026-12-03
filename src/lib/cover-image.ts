@@ -1,7 +1,7 @@
 // Leitura do relatório da imagem da capa (`NewsItem.imageMeta`, DEC-034) para
 // a Revisão. Puro e fail-safe: JSON ausente/corrompido vira "não verificada".
 
-import type { ImageOrigin, RasterFormat } from "@/types/image";
+import type { ImageOrigin, PostImageChoice, RasterFormat } from "@/types/image";
 
 export interface CoverImageInfo {
   /** URL usada na capa; null = capa sem foto. */
@@ -17,6 +17,47 @@ export interface CoverImageInfo {
   score: number | null;
   judgeReason: string | null;
   rejected: { url: string; reason: string }[];
+  /** Fotos de apoio dos slides internos (DEC-037). */
+  gallery: GalleryPhoto[];
+  /** O humano desligou as fotos nos slides internos. */
+  supportOff: boolean;
+}
+
+export type GalleryPhoto = Pick<
+  PostImageChoice,
+  "url" | "width" | "height" | "score"
+> & { alt?: string };
+
+/** Galeria do relatório (tolerante a JSON ausente/corrompido). */
+export function galleryOf(imageMeta: string | null | undefined): {
+  gallery: GalleryPhoto[];
+  supportOff: boolean;
+} {
+  if (!imageMeta) return { gallery: [], supportOff: false };
+  try {
+    const meta = JSON.parse(imageMeta) as Record<string, unknown>;
+    const raw = Array.isArray(meta["gallery"]) ? meta["gallery"] : [];
+    const gallery = raw.flatMap((g): GalleryPhoto[] => {
+      const o = (g ?? {}) as Record<string, unknown>;
+      const url = str(o["url"]);
+      const width = num(o["width"]);
+      const height = num(o["height"]);
+      if (!url || !width || !height) return [];
+      const alt = str(o["alt"]);
+      return [
+        {
+          url,
+          width,
+          height,
+          score: num(o["score"]) ?? 0,
+          ...(alt ? { alt } : {}),
+        },
+      ];
+    });
+    return { gallery, supportOff: meta["supportOff"] === true };
+  } catch {
+    return { gallery: [], supportOff: false };
+  }
 }
 
 /** Rótulo de tela da origem da imagem. */
@@ -51,6 +92,8 @@ export function coverImageInfo(
     score: null,
     judgeReason: null,
     rejected: [],
+    gallery: [],
+    supportOff: false,
   };
   if (!imageMeta) return base;
   let meta: Record<string, unknown>;
@@ -80,6 +123,7 @@ export function coverImageInfo(
     checked: true,
     manual: meta["manual"] === true,
     rejected,
+    ...galleryOf(imageMeta),
     ...(sameImage
       ? {
           format: str(chosen["format"]) as RasterFormat | null,

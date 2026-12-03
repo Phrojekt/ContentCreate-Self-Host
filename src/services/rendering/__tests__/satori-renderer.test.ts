@@ -96,4 +96,28 @@ describe("SatoriRenderer (integração)", () => {
     expect(withBrokenImage.buffer.equals(withoutImage.buffer)).toBe(true);
     expect(withBrokenImage.buffer.equals(terminal.buffer)).toBe(false);
   }, 30_000);
+
+  it("foto de apoio quebrada some sozinha; slide de contexto continua renderizando", async () => {
+    const fetchFn = vi.fn().mockRejectedValue(new Error("rede"));
+    const renderer = new SatoriRenderer({ fetchFn });
+    const ctx: PostData = {
+      ...baseData,
+      slideType: "context",
+      lead: "Contexto",
+      body: "Um parágrafo de contexto que explica o assunto do post.",
+      position: { index: 2, total: 5 },
+    };
+    for (const style of ["editorial", "terminal"] as const) {
+      const bare = await renderer.render(
+        { ...ctx, style },
+        { format: "portrait" },
+      );
+      const broken = await renderer.render(
+        { ...ctx, style, supportImageUrl: "https://cdn.example/x.jpg" },
+        { format: "portrait" },
+      );
+      expect(isPng(broken.buffer)).toBe(true);
+      expect(broken.buffer.equals(bare.buffer)).toBe(true);
+    }
+  }, 40_000);
 });

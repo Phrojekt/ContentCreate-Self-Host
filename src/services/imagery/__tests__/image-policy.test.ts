@@ -4,6 +4,7 @@ import {
   evaluateImageFacts,
   imageRelevance,
   prefilterImageUrl,
+  preferRasterUrl,
   scoreImage,
 } from "@/services/imagery/image-policy";
 
@@ -104,5 +105,14 @@ describe("relevância e nota", () => {
     );
     expect(big).toBeGreaterThan(small);
     expect(big).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("preferRasterUrl", () => {
+  it("pede JPEG a CDNs que negociam o formato pela URL", () => {
+    expect(preferRasterUrl("https://c.com/a.jpg?fm=webp&w=1200")).toBe(
+      "https://c.com/a.jpg?fm=jpg&w=1200",
+    );
+    expect(preferRasterUrl("https://c.com/a.jpg")).toBe("https://c.com/a.jpg");
   });
 });

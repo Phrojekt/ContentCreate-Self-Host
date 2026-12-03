@@ -4,6 +4,8 @@
 // e o estilo cai no layout sem foto (que já é desenhado para isso).
 
 import {
+  GALLERY_MAX,
+  GALLERY_MIN_ASPECT,
   IMAGE_MAX_JUDGED,
   IMAGE_MAX_PROBES,
   IMAGE_MIN_SCORE,
@@ -18,6 +20,7 @@ import type {
 import {
   evaluateImageFacts,
   imageKey,
+  preferRasterUrl,
   imageRelevance,
   isAcceptedFormat,
   preScore,
@@ -49,9 +52,13 @@ export interface SelectImageDeps {
 
 /** Todas as candidatas da notícia, sem repetição, na ordem de promessa. */
 export function gatherCandidates(item: NewsItem): ImageCandidate[] {
-  const all: ImageCandidate[] = [...(item.imageCandidates ?? [])];
-  if (item.imageUrl && !all.some((c) => c.url === item.imageUrl)) {
-    all.push({ url: item.imageUrl, origin: "feed" });
+  const all: ImageCandidate[] = (item.imageCandidates ?? []).map((c) => ({
+    ...c,
+    url: preferRasterUrl(c.url),
+  }));
+  const feedUrl = item.imageUrl ? preferRasterUrl(item.imageUrl) : null;
+  if (feedUrl && !all.some((c) => c.url === feedUrl)) {
+    all.push({ url: feedUrl, origin: "feed" });
   }
   const sorted = [...all].sort((a, b) => preScore(b) - preScore(a));
   const seen = new Map<string, ImageCandidate>();
@@ -133,6 +140,7 @@ export async function rankPostImages(
         bytes,
         score,
         relevance: Math.round(relevance * 100) / 100,
+        ...(c.alt ? { alt: c.alt.slice(0, 200) } : {}),
       },
     });
   }
@@ -140,7 +148,28 @@ export async function rankPostImages(
   return { valid, rejected };
 }
 
-/** Escolhe a imagem da capa. Nunca lança. */
+/**
+ * Galeria dos slides internos: as demais válidas em paisagem, sem repetir a
+ * capa (mesma foto em outro tamanho conta como repetida), até `GALLERY_MAX`.
+ */
+export function pickGallery(
+  valid: RankedImage[],
+  chosenUrl: string | null,
+): PostImageChoice[] {
+  const used = new Set(chosenUrl ? [imageKey(chosenUrl)] : []);
+  const out: PostImageChoice[] = [];
+  for (const { choice } of valid) {
+    if (out.length >= GALLERY_MAX) break;
+    const key = imageKey(choice.url);
+    if (used.has(key)) continue;
+    if (choice.width / choice.height < GALLERY_MIN_ASPECT) continue;
+    used.add(key);
+    out.push(choice);
+  }
+  return out;
+}
+
+/** Escolhe a imagem da capa + a galeria dos slides internos. Nunca lança. */
 export async function selectPostImage(
   item: NewsItem,
   deps: SelectImageDeps = {},
@@ -148,17 +177,25 @@ export async function selectPostImage(
   const { valid, rejected } = await rankPostImages(item, deps);
 
   if (!deps.judge) {
-    return { chosen: valid[0]?.choice ?? null, rejected };
+    const chosen = valid[0]?.choice ?? null;
+    return {
+      chosen,
+      gallery: pickGallery(valid, chosen?.url ?? null),
+      rejected,
+    };
   }
 
-  // Juiz visual: só nas melhores (custo), na ordem da nota.
+  // Juiz visual: só nas melhores (custo), na ordem da nota. Reprovadas saem
+  // também da galeria (uma foto imprópria para a capa não serve de apoio).
   let judged = 0;
+  const vetoed = new Set<string>();
   for (const { choice, data } of valid) {
     if (judged >= IMAGE_MAX_JUDGED) {
       rejected.push({
         url: choice.url,
         reason: "não avaliada pelo juiz visual",
       });
+      vetoed.add(choice.url);
       continue;
     }
     judged++;
@@ -177,15 +214,24 @@ export async function selectPostImage(
         url: choice.url,
         reason: `juiz visual: ${verdict.reason}`,
       });
+      vetoed.add(choice.url);
       continue;
     }
+    const approved = valid.filter((v) => !vetoed.has(v.choice.url));
+    const chosen = verdict
+      ? { ...choice, judgeReason: verdict.reason }
+      : choice;
     return {
-      chosen: verdict ? { ...choice, judgeReason: verdict.reason } : choice,
+      chosen,
+      gallery: pickGallery(
+        approved.filter((v) => v.choice.url !== choice.url),
+        chosen.url,
+      ),
       rejected,
       judge: deps.judge.id,
     };
   }
-  return { chosen: null, rejected, judge: deps.judge.id };
+  return { chosen: null, gallery: [], rejected, judge: deps.judge.id };
 }
 
 /** Resumo persistível (JSON) da seleção — mostrado na Revisão. */
@@ -193,6 +239,7 @@ export function imageMetaOf(selection: ImageSelection, now = new Date()) {
   return {
     checkedAt: now.toISOString(),
     chosen: selection.chosen,
+    gallery: selection.gallery,
     rejected: selection.rejected.slice(0, 8),
     ...(selection.judge ? { judge: selection.judge } : {}),
   };

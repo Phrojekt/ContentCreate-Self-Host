@@ -91,6 +91,11 @@ export interface PostData {
   /** Imagem de fundo opcional. Ausente/ruim → fundo sólido (layout não quebra). */
   backgroundImageUrl?: string;
   /**
+   * Foto de apoio de um slide de CONTEXTO (DEC-037): faixa no topo do miolo.
+   * Ausente/ruim → o slide sai só com texto (layout não quebra).
+   */
+  supportImageUrl?: string;
+  /**
    * Texto de corpo do slide (carrossel). Quando presente, o template desenha um
    * slide de CORPO (manchete vira chapéu pequeno, o `body` ocupa o centro); sem
    * `body` é um slide de CAPA. Ausente em post único → mantém o layout atual.
