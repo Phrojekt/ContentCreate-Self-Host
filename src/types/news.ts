@@ -1,6 +1,8 @@
 // Contratos de domínio do Bloco 1 (Coleta).
 // Estes tipos são o "cano" da esteira — mudanças aqui afetam todos os blocos.
 
+import type { ImageCandidate } from "@/types/image";
+
 /**
  * Notícia bruta, normalizada (saída do Bloco 1).
  *
@@ -23,6 +25,12 @@ export interface NewsItem {
   publishedAt: Date;
   /** URL de uma imagem associada, se houver. */
   imageUrl?: string;
+  /**
+   * Todas as imagens candidatas a capa encontradas no feed e na página do
+   * artigo (DEC-034). Transiente — a esteira valida e escolhe UMA, que vira o
+   * `imageUrl` persistido.
+   */
+  imageCandidates?: ImageCandidate[];
   /**
    * Texto integral do artigo, extraído sob demanda (Bloco 2, enriquecimento) só
    * para os itens selecionados — insumo do LLM para um resumo melhor. Transiente
@@ -60,7 +68,7 @@ export interface NewsSource {
   /** Identificador estável da fonte (para logs e diagnóstico). */
   readonly id: string;
   /** Tipo da fonte. */
-  readonly kind: "rss" | "newsapi";
+  readonly kind: "rss" | "newsapi" | "instagram";
   /** Coleta e normaliza as notícias desta fonte. */
   collect(): Promise<NewsItem[]>;
 }

@@ -5,6 +5,8 @@
 
 import { AppError } from "@/lib/errors";
 import { isPublicHttpUrl, sourceNameFromUrl } from "@/lib/link-guard";
+import { isNoScrapeUrl } from "@/lib/scrape-policy";
+import { imageMetaOf, type ImageSelector } from "@/services/imagery";
 import { logger } from "@/lib/logger";
 import { canonicalizeUrl } from "@/lib/url";
 import type { ExtractedPage } from "@/services/enrichment/article-extractor";
@@ -26,6 +28,13 @@ export interface FromLinkDeps {
     output: LlmOutput;
   }) => Promise<void>;
   markAsProcessed: (items: NewsItem[]) => Promise<void>;
+  /** Camada de imagem (DEC-034) + gravação do resultado. Opcional. */
+  selectImage?: ImageSelector;
+  saveNewsItemImage?: (
+    newsItemId: string,
+    imageUrl: string | null,
+    imageMeta: unknown,
+  ) => Promise<void>;
   now?: () => Date;
 }
 
@@ -45,6 +54,14 @@ export async function generateDraftFromLink(
       "Informe um link público começando com http:// ou https://.",
       400,
       "INVALID_LINK",
+    );
+  }
+
+  if (isNoScrapeUrl(url)) {
+    throw new AppError(
+      "Links de redes sociais (Instagram, Facebook, LinkedIn…) não são lidos por scraping — por privacidade e pelos termos de uso. Para acompanhar um perfil comercial do Instagram, cadastre-o como fonte (API oficial).",
+      422,
+      "LINK_SOCIAL_BLOCKED",
     );
   }
 
@@ -88,6 +105,9 @@ export async function generateDraftFromLink(
       summary: page.body.slice(0, SUMMARY_MAX),
       content: page.body,
       ...(page.imageUrl ? { imageUrl: page.imageUrl } : {}),
+      ...(page.imageCandidates?.length
+        ? { imageCandidates: page.imageCandidates }
+        : {}),
     };
     if (!hasEnoughContent(item)) {
       throw new AppError(
@@ -98,6 +118,18 @@ export async function generateDraftFromLink(
     }
 
     const dbItem = await deps.saveNewsItem(item);
+    if (deps.selectImage && deps.saveNewsItemImage) {
+      try {
+        const selection = await deps.selectImage(item);
+        await deps.saveNewsItemImage(
+          dbItem.id,
+          selection.chosen?.url ?? null,
+          imageMetaOf(selection),
+        );
+      } catch (err) {
+        logger.warn({ err, url }, "Seleção de imagem falhou (fail-safe)");
+      }
+    }
     const output = await deps.llm.summarize(item);
     await deps.saveDraft({ newsItemId: dbItem.id, output });
     await deps.markAsProcessed([item]);

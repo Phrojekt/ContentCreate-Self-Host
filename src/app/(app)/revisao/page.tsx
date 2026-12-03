@@ -7,6 +7,7 @@ import { DIMENSIONS } from "@/constants/rendering";
 import { REVIEW_TABS, type ReviewTab } from "@/constants/ui";
 import { classifyCategory, resolveCategory } from "@/lib/categories";
 import { QUALITY_MIN_SCORE } from "@/constants/quality";
+import { coverImageInfo } from "@/lib/cover-image";
 import { formatAge } from "@/lib/format";
 import { qualityChecks } from "@/lib/quality-checks";
 import { buildDraftSlides, resolveFormat } from "@/services/publishing";
@@ -91,6 +92,7 @@ export default async function RevisaoPage({
         height: DIMENSIONS[format].height,
         checks: currentReport ? qualityChecks(currentReport) : null,
         attempts: currentReport?.attempts ?? null,
+        image: coverImageInfo(detail.imageUrl, detail.imageMeta ?? null),
         slides: slides.map((s, i) => ({
           index: i + 1,
           slideType: s.slideType ?? (i === 0 ? "cover" : "context"),

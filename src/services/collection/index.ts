@@ -1,12 +1,22 @@
-import { newsApiQueries, rssFeeds } from "@config/sources";
+import { instagramAccounts, newsApiQueries, rssFeeds } from "@config/sources";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import { InstagramSource } from "@/services/collection/instagram-source";
 import { NewsApiSource } from "@/services/collection/news-api-source";
 import { RssSource } from "@/services/collection/rss-source";
-import type { NewsItem, NewsSource, RssFeedConfig } from "@/types";
+import type {
+  InstagramAccountConfig,
+  NewsItem,
+  NewsSource,
+  RssFeedConfig,
+} from "@/types";
 
 export { RssSource } from "@/services/collection/rss-source";
 export { NewsApiSource } from "@/services/collection/news-api-source";
+export {
+  InstagramSource,
+  sanitizeSocialText,
+} from "@/services/collection/instagram-source";
 export type { RssSourceOptions } from "@/services/collection/rss-source";
 export type { NewsApiSourceOptions } from "@/services/collection/news-api-source";
 
@@ -28,6 +38,8 @@ export interface CollectHooks {
   onFeedFailed?: (sourceName: string) => void;
   /** Feeds a coletar (DEC-027). Default: config/sources.ts. */
   feeds?: RssFeedConfig[];
+  /** Contas do Instagram (DEC-035). Default: config/sources.ts. */
+  instagram?: InstagramAccountConfig[];
 }
 
 export function buildConfiguredSources(hooks: CollectHooks = {}): NewsSource[] {
@@ -63,6 +75,35 @@ export function buildConfiguredSources(hooks: CollectHooks = {}): NewsSource[] {
               { queryId: query.id, err: errorMessage(error) },
               "Falha em query de News API",
             ),
+        }),
+      );
+    }
+  }
+
+  const igAccounts = hooks.instagram ?? instagramAccounts;
+  if (igAccounts.length > 0) {
+    if (!env.INSTAGRAM_GRAPH_TOKEN || !env.INSTAGRAM_BUSINESS_ACCOUNT_ID) {
+      logger.warn(
+        "INSTAGRAM_GRAPH_TOKEN/INSTAGRAM_BUSINESS_ACCOUNT_ID ausentes: contas do Instagram ignoradas (sem API oficial não há coleta — nunca scraping).",
+      );
+    } else {
+      sources.push(
+        new InstagramSource(igAccounts, {
+          accessToken: env.INSTAGRAM_GRAPH_TOKEN,
+          businessAccountId: env.INSTAGRAM_BUSINESS_ACCOUNT_ID,
+          ...(env.INSTAGRAM_GRAPH_VERSION
+            ? { graphVersion: env.INSTAGRAM_GRAPH_VERSION }
+            : {}),
+          delayMs: 500,
+          onAccountError: (account, error) => {
+            hooks.onFeedFailed?.(
+              account.sourceName ?? `Instagram @${account.handle}`,
+            );
+            logger.warn(
+              { account: account.handle, err: errorMessage(error) },
+              "Falha ao coletar conta do Instagram",
+            );
+          },
         }),
       );
     }

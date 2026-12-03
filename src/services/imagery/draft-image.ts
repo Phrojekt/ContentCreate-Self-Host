@@ -1,0 +1,168 @@
+// Troca manual da foto da capa na Revisão (DEC-034). O humano escolhe entre as
+// fotos VÁLIDAS da matéria (ou cola uma URL), mas as regras técnicas valem
+// igual: formato real JPEG/PNG/GIF, resolução e proporção — nada de webp nem
+// arquivo quebrado chegando ao renderer. A nota não barra: quem decide é o humano.
+
+import { AppError } from "@/lib/errors";
+import { isPublicHttpUrl } from "@/lib/link-guard";
+import { isNoScrapeUrl } from "@/lib/scrape-policy";
+import type { ImageCandidate, NewsItem, PostImageChoice } from "@/types";
+import { evaluateImageFacts, isAcceptedFormat } from "./image-policy";
+import { probeImage, type ImageProbe } from "./image-probe";
+import { rankPostImages } from "./image-selector";
+
+/** Teto de downloads ao montar as opções (o humano quer ver mais que 5). */
+const OPTIONS_MAX_PROBES = 10;
+
+export interface DraftImageContext {
+  status: string;
+  newsItemId: string;
+  url: string;
+  title: string;
+  summary: string;
+  source: string;
+  publishedAt: Date;
+  imageUrl: string | null;
+}
+
+export interface DraftImageDeps {
+  load: (draftId: string) => Promise<DraftImageContext | null>;
+  /** Candidatas da página da matéria (relê o HTML). `[]` se não leu. */
+  pageCandidates: (url: string) => Promise<ImageCandidate[]>;
+  save: (
+    newsItemId: string,
+    imageUrl: string | null,
+    imageMeta: unknown,
+  ) => Promise<void>;
+  probe?: ImageProbe;
+  now?: () => Date;
+}
+
+export interface DraftImageOptions {
+  current: string | null;
+  options: (PostImageChoice & { current: boolean })[];
+  rejected: { url: string; reason: string }[];
+}
+
+async function loadEditable(
+  draftId: string,
+  deps: DraftImageDeps,
+): Promise<DraftImageContext> {
+  const ctx = await deps.load(draftId);
+  if (!ctx) throw new AppError("Rascunho não encontrado.", 404, "NOT_FOUND");
+  if (ctx.status !== "PENDING") {
+    throw new AppError(
+      "Só rascunhos pendentes trocam de foto.",
+      409,
+      "DRAFT_NOT_EDITABLE",
+    );
+  }
+  return ctx;
+}
+
+/** Fotos válidas da matéria, da melhor para a pior, + por que as outras caíram. */
+export async function listDraftImageOptions(
+  draftId: string,
+  deps: DraftImageDeps,
+): Promise<DraftImageOptions> {
+  const ctx = await loadEditable(draftId, deps);
+  const pageCandidates = isNoScrapeUrl(ctx.url)
+    ? []
+    : await deps.pageCandidates(ctx.url);
+  const item: NewsItem = {
+    title: ctx.title,
+    summary: ctx.summary,
+    url: ctx.url,
+    canonicalUrl: ctx.url,
+    source: ctx.source,
+    publishedAt: ctx.publishedAt,
+    ...(ctx.imageUrl ? { imageUrl: ctx.imageUrl } : {}),
+    imageCandidates: pageCandidates,
+  };
+  const { valid, rejected } = await rankPostImages(item, {
+    maxProbes: OPTIONS_MAX_PROBES,
+    minScore: 0,
+    ...(deps.probe ? { probe: deps.probe } : {}),
+  });
+  return {
+    current: ctx.imageUrl,
+    options: valid.map(({ choice }) => ({
+      ...choice,
+      current: choice.url === ctx.imageUrl,
+    })),
+    rejected,
+  };
+}
+
+/**
+ * Define a foto da capa (`url`) ou remove (`null`). A URL é baixada e validada
+ * de novo — o cliente nunca impõe uma imagem que o renderer não aguenta.
+ */
+export async function setDraftImage(
+  draftId: string,
+  url: string | null,
+  deps: DraftImageDeps,
+): Promise<PostImageChoice | null> {
+  const ctx = await loadEditable(draftId, deps);
+  const now = (deps.now ?? (() => new Date()))();
+
+  if (url === null) {
+    await deps.save(ctx.newsItemId, null, {
+      checkedAt: now.toISOString(),
+      chosen: null,
+      rejected: [],
+      manual: true,
+    });
+    return null;
+  }
+
+  if (!isPublicHttpUrl(url)) {
+    throw new AppError(
+      "Informe um link público de imagem (http/https).",
+      400,
+      "INVALID_IMAGE_URL",
+    );
+  }
+  if (isNoScrapeUrl(url)) {
+    throw new AppError(
+      "Imagens de redes sociais não são reaproveitadas (privacidade e direito de imagem).",
+      422,
+      "IMAGE_SOCIAL_BLOCKED",
+    );
+  }
+  const result = await (deps.probe ?? probeImage)(url);
+  if (!result.ok) {
+    throw new AppError(
+      `Não consegui baixar a imagem: ${result.reason}.`,
+      422,
+      "IMAGE_UNREADABLE",
+    );
+  }
+  const problem = evaluateImageFacts(result.facts);
+  const { format, width, height, bytes } = result.facts;
+  if (problem || !isAcceptedFormat(format) || !width || !height) {
+    throw new AppError(
+      `Imagem recusada: ${problem ?? "inválida"}.`,
+      422,
+      "IMAGE_INVALID",
+    );
+  }
+  const choice: PostImageChoice = {
+    url,
+    origin: "link",
+    format,
+    width,
+    height,
+    bytes,
+    score: 100,
+    relevance: 0,
+    judgeReason: "escolhida na Revisão",
+  };
+  await deps.save(ctx.newsItemId, url, {
+    checkedAt: now.toISOString(),
+    chosen: choice,
+    rejected: [],
+    manual: true,
+  });
+  return choice;
+}

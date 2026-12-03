@@ -132,3 +132,60 @@ describe("extractPageMeta", () => {
     ).toEqual({ title: "Só título", imageUrl: null });
   });
 });
+
+describe("generateDraftFromLink — privacidade e imagem (DEC-034/DEC-035)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("recusa link de rede social sem tocar a rede nem o lock", async () => {
+    const d = deps();
+    await expect(
+      generateDraftFromLink("https://www.instagram.com/p/ABC/", d),
+    ).rejects.toMatchObject({ code: "LINK_SOCIAL_BLOCKED", statusCode: 422 });
+    expect(d.extractPage).not.toHaveBeenCalled();
+    expect(d.lock.acquire).not.toHaveBeenCalled();
+  });
+
+  it("valida a imagem da página e grava o resultado no item", async () => {
+    const selectImage = vi.fn().mockResolvedValue({
+      chosen: {
+        url: "https://exame.com/og.jpg",
+        origin: "og",
+        format: "jpeg",
+        width: 1200,
+        height: 675,
+        bytes: 90_000,
+        score: 80,
+        relevance: 0.5,
+      },
+      rejected: [{ url: "https://exame.com/img.webp", reason: "formato" }],
+    });
+    const saveNewsItemImage = vi.fn().mockResolvedValue(undefined);
+    const d = deps({
+      selectImage,
+      saveNewsItemImage,
+      extractPage: vi.fn().mockResolvedValue({
+        body: BODY,
+        title: "Título",
+        imageUrl: "https://exame.com/img.webp",
+        imageCandidates: [{ url: "https://exame.com/og.jpg", origin: "og" }],
+      }),
+    });
+    await generateDraftFromLink("https://exame.com/ia/y", d);
+
+    expect(selectImage.mock.calls[0]![0].imageCandidates).toHaveLength(1);
+    expect(saveNewsItemImage).toHaveBeenCalledWith(
+      "n1",
+      "https://exame.com/og.jpg",
+      expect.objectContaining({ rejected: [expect.any(Object)] }),
+    );
+  });
+
+  it("falha na seleção de imagem não impede o rascunho", async () => {
+    const d = deps({
+      selectImage: vi.fn().mockRejectedValue(new Error("boom")),
+      saveNewsItemImage: vi.fn(),
+    });
+    await generateDraftFromLink("https://exame.com/ia/z", d);
+    expect(d.saveDraft).toHaveBeenCalled();
+  });
+});

@@ -1,7 +1,12 @@
 import Parser from "rss-parser";
 
 import { canonicalizeUrl } from "@/lib/url";
-import type { NewsItem, NewsSource, RssFeedConfig } from "@/types";
+import type {
+  ImageCandidate,
+  NewsItem,
+  NewsSource,
+  RssFeedConfig,
+} from "@/types";
 
 /** Busca o XML de um feed. Injetável para testes (default: `fetch`). */
 type FetchText = (url: string) => Promise<string>;
@@ -45,7 +50,14 @@ export class RssSource implements NewsSource {
   readonly id = "rss";
   readonly kind = "rss" as const;
 
-  private readonly parser = new Parser();
+  private readonly parser = new Parser<Record<string, unknown>, RssMediaItem>({
+    customFields: {
+      item: [
+        ["media:content", "mediaContent", { keepArray: true }],
+        ["media:thumbnail", "mediaThumbnail", { keepArray: true }],
+      ],
+    },
+  });
   private readonly fetchText: FetchText;
 
   constructor(
@@ -77,13 +89,17 @@ export class RssSource implements NewsSource {
     }
   }
 
-  private toNewsItem(item: Parser.Item, feed: RssFeedConfig): NewsItem | null {
+  private toNewsItem(
+    item: Parser.Item & RssMediaItem,
+    feed: RssFeedConfig,
+  ): NewsItem | null {
     const title = item.title?.trim();
     const url = item.link?.trim();
     if (!title || !url) return null;
 
     const summary = (item.contentSnippet ?? item.content ?? "").trim();
-    const imageUrl = item.enclosure?.url;
+    const imageCandidates = feedImageCandidates(item, url);
+    const imageUrl = imageCandidates[0]?.url;
 
     return {
       title,
@@ -93,6 +109,7 @@ export class RssSource implements NewsSource {
       source: feed.sourceName,
       publishedAt: parseDate(item.isoDate ?? item.pubDate),
       ...(imageUrl ? { imageUrl } : {}),
+      ...(imageCandidates.length > 0 ? { imageCandidates } : {}),
     };
   }
 }
@@ -104,4 +121,74 @@ function parseDate(value: string | undefined): Date {
     if (!Number.isNaN(parsed.getTime())) return parsed;
   }
   return new Date();
+}
+
+/** `media:*` do Media RSS (atributos vêm em `$`). */
+interface MediaTag {
+  $?: {
+    url?: string;
+    width?: string;
+    height?: string;
+    medium?: string;
+    type?: string;
+  };
+}
+interface RssMediaItem {
+  mediaContent?: MediaTag[];
+  mediaThumbnail?: MediaTag[];
+}
+
+function toInt(v: string | undefined): number | undefined {
+  const n = Number.parseInt(v ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/**
+ * Imagens que o próprio feed associa ao item (DEC-034): enclosure de imagem,
+ * `media:content` (só `medium="image"`/tipo image), `media:thumbnail` e a
+ * primeira `<img>` do HTML do item. Ainda não validadas — a esteira escolhe.
+ */
+function feedImageCandidates(
+  item: Parser.Item & RssMediaItem,
+  pageUrl: string,
+): ImageCandidate[] {
+  const out: ImageCandidate[] = [];
+  const push = (raw: string | undefined, width?: number, height?: number) => {
+    if (!raw) return;
+    try {
+      const url = new URL(raw.trim(), pageUrl).href;
+      if (!/^https?:/i.test(url) || out.some((c) => c.url === url)) return;
+      out.push({
+        url,
+        origin: "feed",
+        ...(width && height ? { width, height } : {}),
+      });
+    } catch {
+      // URL inválida no feed — ignora.
+    }
+  };
+
+  const enclosureType = item.enclosure?.type ?? "";
+  if (
+    item.enclosure?.url &&
+    (!enclosureType || enclosureType.startsWith("image/"))
+  ) {
+    push(item.enclosure.url);
+  }
+  for (const m of item.mediaContent ?? []) {
+    const a = m.$ ?? {};
+    const isImage =
+      a.medium === "image" ||
+      (a.type ?? "").startsWith("image/") ||
+      (!a.medium && !a.type);
+    if (isImage) push(a.url, toInt(a.width), toInt(a.height));
+  }
+  for (const m of item.mediaThumbnail ?? []) {
+    const a = m.$ ?? {};
+    push(a.url, toInt(a.width), toInt(a.height));
+  }
+  const html = item.content ?? "";
+  const img = /<img\b[^>]*\ssrc=["']([^"']+)["']/i.exec(html);
+  push(img?.[1]?.replace(/&amp;/g, "&"));
+  return out;
 }

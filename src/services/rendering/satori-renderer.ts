@@ -6,10 +6,11 @@ import { projectConfig } from "@config/project.config";
 import {
   DEFAULT_FORMAT,
   DIMENSIONS,
+  IMAGE_ACCEPT_HEADER,
   IMAGE_FETCH_TIMEOUT_MS,
   IMAGE_MAX_BYTES,
-  SUPPORTED_BACKGROUND_IMAGE_TYPES,
 } from "@/constants/rendering";
+import { detectImageFormat, mimeOf } from "@/services/imagery/image-sniff";
 import { logger } from "@/lib/logger";
 import type {
   PostData,
@@ -252,18 +253,23 @@ export class SatoriRenderer implements PostRenderer {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const res = await this.fetchFn(url, { signal: controller.signal });
+      // Pede só formatos que o resvg decodifica: CDNs com negociação de
+      // formato devolvem JPEG/PNG na mesma URL que serviria webp (DEC-034).
+      const res = await this.fetchFn(url, {
+        signal: controller.signal,
+        headers: { Accept: IMAGE_ACCEPT_HEADER },
+      });
       if (!res.ok) return null;
-
-      const contentType = res.headers.get("content-type") ?? "";
-      const mimeType = contentType.split(";")[0]?.trim() ?? "";
-      if (!SUPPORTED_BACKGROUND_IMAGE_TYPES.has(mimeType)) return null;
 
       const bytes = Buffer.from(await res.arrayBuffer());
       if (bytes.byteLength === 0 || bytes.byteLength > IMAGE_MAX_BYTES) {
         return null;
       }
-      return `data:${contentType};base64,${bytes.toString("base64")}`;
+      // O formato vem dos BYTES, não do Content-Type: CDN que diz "image/jpeg"
+      // e entrega webp quebrava a capa (layer em branco por cima do texto).
+      const mime = mimeOf(detectImageFormat(bytes));
+      if (!mime) return null;
+      return `data:${mime};base64,${bytes.toString("base64")}`;
     } catch {
       return null;
     } finally {

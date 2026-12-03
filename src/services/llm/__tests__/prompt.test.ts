@@ -437,3 +437,21 @@ describe("buildPrompt — contexto temporal e R7 (DEC-032)", () => {
     expect(prompt).toContain("□ R7:");
   });
 });
+
+describe("buildPrompt — R9 comunicologia (DEC-036)", () => {
+  const item = {
+    title: "Título",
+    url: "https://exemplo.com/a",
+    source: "Portal",
+    summary: "Resumo da notícia com fatos suficientes para o teste.",
+    publishedAt: new Date("2026-12-01T00:00:00Z"),
+  } as unknown as Parameters<typeof buildPrompt>[0];
+
+  it("exige mensagem central, enquadramento honesto e persuasão ética", () => {
+    const prompt = buildPrompt(item);
+    expect(prompt).toContain("R9. COMUNICAÇÃO QUE CHEGA");
+    expect(prompt).toContain("MENSAGEM CENTRAL");
+    expect(prompt).toContain("PROIBIDO urgência falsa e apelo ao medo");
+    expect(prompt).toContain("□ R9:");
+  });
+});

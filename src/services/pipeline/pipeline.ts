@@ -23,11 +23,13 @@ import { deduplicate } from "@/services/processing/dedup";
 import { clusterByEmbedding } from "@/services/processing/semantic-dedup";
 import { filterByKeywords } from "@/services/processing/filter";
 import { isStaleByPageDate, selectTopN } from "@/services/processing/selector";
+import { imageMetaOf, type ImageSelector } from "@/services/imagery";
 import { saveDraft } from "@/services/storage/draft-store";
 import {
   filterAlreadyProcessed,
   markAsProcessed,
   saveNewsItem,
+  saveNewsItemImage,
 } from "@/services/storage/news-item-store";
 import type { NewsItem, RssFeedConfig } from "@/types";
 import { buildSourceStats, type SourceStat } from "./source-stats";
@@ -60,6 +62,11 @@ export interface PipelineDeps {
   feeds?: RssFeedConfig[];
   /** Palavras-chave (DEC-027). Default: config/keywords.ts. */
   keywords?: KeywordsConfig;
+  /**
+   * Camada de imagem (DEC-034): escolhe e valida a foto da capa. Ausente →
+   * etapa pulada (a imagem do feed segue sem validação, como antes).
+   */
+  selectImage?: ImageSelector;
 }
 
 /**
@@ -160,6 +167,7 @@ export async function runPipeline(
   let draftsCreated = 0;
   let skippedThinContent = 0;
   let skippedStale = 0;
+  let withImage = 0;
 
   for (const [i, item] of selected.entries()) {
     try {
@@ -202,6 +210,13 @@ export async function runPipeline(
           "Item descartado: conteúdo insuficiente para gerar fatos confiáveis",
         );
         continue;
+      }
+
+      if (
+        deps.selectImage &&
+        (await attachPostImage(deps.selectImage, enriched, dbItem.id))
+      ) {
+        withImage++;
       }
 
       logger.info(
@@ -255,6 +270,7 @@ export async function runPipeline(
       draftsCreated,
       skippedThinContent,
       skippedStale,
+      withImage,
       estimatedCostUsd,
       errors: errors.length,
     },
@@ -281,6 +297,45 @@ export async function runPipeline(
       failedFeeds,
     }),
   };
+}
+
+/**
+ * Escolhe/valida a foto da capa e grava no item (DEC-034). Fail-safe: erro
+ * aqui nunca derruba o rascunho — no pior caso a capa sai sem foto.
+ * Devolve `true` se o post ganhou imagem.
+ */
+async function attachPostImage(
+  selectImage: ImageSelector,
+  item: NewsItem,
+  newsItemId: string,
+): Promise<boolean> {
+  try {
+    const selection = await selectImage(item);
+    await saveNewsItemImage(
+      newsItemId,
+      selection.chosen?.url ?? null,
+      imageMetaOf(selection),
+    );
+    logger.info(
+      {
+        title: item.title,
+        image: selection.chosen
+          ? `${selection.chosen.format} ${selection.chosen.width}×${selection.chosen.height} (${selection.chosen.origin}, nota ${selection.chosen.score})`
+          : null,
+        rejected: selection.rejected.length,
+      },
+      selection.chosen
+        ? "Imagem da capa escolhida"
+        : "Nenhuma imagem válida — capa sem foto",
+    );
+    return selection.chosen !== null;
+  } catch (err) {
+    logger.warn(
+      { err, title: item.title },
+      "Seleção de imagem falhou (fail-safe)",
+    );
+    return false;
+  }
 }
 
 /** Soma os caracteres de todos os campos de texto gerados pelo LLM. */
