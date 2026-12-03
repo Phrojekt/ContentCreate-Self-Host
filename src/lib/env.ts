@@ -50,6 +50,21 @@ const envSchema = z.object({
   // item/rodada). Aceita "10m", "1h", "0" (descarrega na hora). Default "10m".
   OLLAMA_KEEP_ALIVE: z.string().optional(),
 
+  // Juiz visual da imagem da capa (DEC-034). Opcional: modelo MULTIMODAL do
+  // Ollama (ex.: "qwen2.5vl:7b", "llava:7b"). Sem ele, a seleção é só
+  // heurística (formato real, resolução, proporção, relevância do alt).
+  OLLAMA_VISION_MODEL: z.string().optional(),
+
+  // Fonte Instagram pela API OFICIAL (DEC-035 — nunca scraping de HTML).
+  // Business Discovery: lê posts públicos de contas Business/Creator. Exige uma
+  // conta Business sua + app Meta. Ambos ausentes → fonte desligada.
+  INSTAGRAM_GRAPH_TOKEN: z.string().optional(),
+  INSTAGRAM_BUSINESS_ACCOUNT_ID: z.string().optional(),
+  INSTAGRAM_GRAPH_VERSION: z
+    .string()
+    .regex(/^v\d+\.\d+$/, "formato vNN.N (ex.: v24.0)")
+    .optional(),
+
   // Bloco 5 (Orquestração). Todos opcionais:
   //   - TELEGRAM_*: se ambos presentes, a esteira notifica via Telegram; senão,
   //     só loga (NoopNotifier).

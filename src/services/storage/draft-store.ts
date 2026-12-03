@@ -208,6 +208,8 @@ export interface DraftDetail {
   draft: Draft;
   source: string;
   imageUrl: string | null;
+  /** Relatório da seleção da foto da capa (DEC-034); null = não verificada. */
+  imageMeta?: string | null;
   publishedAt: Date;
   /** Resumo da notícia (referência de fatos para o ajuste de slide — UI-34). */
   summary?: string;
@@ -223,8 +225,28 @@ export async function getDraftDetail(id: string): Promise<DraftDetail | null> {
     draft: toDraft(record),
     source: record.newsItem.source,
     imageUrl: record.newsItem.imageUrl,
+    imageMeta: record.newsItem.imageMeta,
     publishedAt: record.newsItem.publishedAt,
     summary: record.newsItem.summary,
+  };
+}
+
+/** Contexto para a troca manual da foto da capa (DEC-034). */
+export async function getDraftImageContext(id: string) {
+  const record = await prisma.draft.findUnique({
+    where: { id },
+    include: { newsItem: true },
+  });
+  if (!record) return null;
+  return {
+    status: record.status as string,
+    newsItemId: record.newsItemId,
+    url: record.newsItem.url,
+    title: record.newsItem.title,
+    summary: record.newsItem.summary,
+    source: record.newsItem.source,
+    publishedAt: record.newsItem.publishedAt,
+    imageUrl: record.newsItem.imageUrl,
   };
 }
 

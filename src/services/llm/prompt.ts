@@ -352,6 +352,14 @@ R6. EXPLIQUE, NÃO ENUNCIE — escreva como um bom professor: simples, mas compl
     Teste final: alguém de fora da área lê SÓ este slide e entende o que aconteceu e por que importa?
 R7. ANOS E DATAS — só escreva um ano (2023, 2024, 2025…) se ele aparecer LITERALMENTE no texto da notícia abaixo. Nunca suponha o ano atual: "este ano" é ${now.getFullYear()}, e o fato central desta notícia é de ${item.publishedAt.getFullYear()}. Para dizer que algo é novo, use "hoje", "nesta semana", "agora" — não um ano. Um ano antigo só entra quando a própria matéria o cita (ex.: "o processo começou em 2024").
 R8. UM FATO NOVO POR SLIDE — cada slide acrescenta informação que ainda não apareceu. PROIBIDO repetir um fato, número, data, citação ou frase de um slide anterior com outras palavras para "encher" o carrossel. Antes de escrever um slide, pergunte: o que este slide diz que os anteriores não disseram? Se a resposta for "nada", não escreva o slide. Quantidades são copiadas EXATAMENTE como estão na matéria: "seis semanas" é "6 semanas", nunca "6 meses"; "million" é milhão, "billion" é bilhão.
+R9. COMUNICAÇÃO QUE CHEGA — antes de escrever, defina a MENSAGEM CENTRAL em uma frase (o fato + o
+    "e daí" para o decisor); todo slide serve a ela, o resto é ruído e sai. Contrato com o leitor:
+    diga o necessário e nada além, só o que tem base no texto, nada fora do assunto, em ordem clara.
+    Enquadre a notícia pelo ângulo que o FATO sustenta (nunca medo, conflito ou "IA vai te
+    substituir" se a matéria não diz isso) e declare a incerteza quando houver ("a empresa afirma",
+    "ainda sem dado independente"). Carga leve: no máximo 2 números por slide, cada um com régua;
+    exemplo concreto onde o abstrato travaria. Persuasão só com elementos verdadeiros — autoridade
+    real (fonte, cargo), prova social que está no texto; PROIBIDO urgência falsa e apelo ao medo.
 ${learnedGuidanceSection}
 ════ ARCO NARRATIVO — siga esta ordem ════
 ${buildNarrativeArc(target.slideCount, handle, niche)}
@@ -478,6 +486,7 @@ ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ R6: cada body tem frases completas, ligadas por conectivos, na ordem o quê → por quê/como → e daí? Nenhum fragmento telegráfico, frase de efeito vazia ou termo técnico sem explicação?
 □ R6: alguém de fora da área entende cada slide lido sozinho?
 □ R7: todo ano que escrevi está literalmente no texto da notícia? Não deixei nenhum ano "de cabeça" (2023, 2024…)?
+□ R9: sei dizer a mensagem central em uma frase, e cada slide serve a ela? O enquadramento é o que o fato sustenta, sem medo nem urgência falsa? No máximo 2 números por slide?
 □ A capa passa no teste dos 3 segundos, sem clickbait vazio (a promessa é cumprida)?
 □ Há um framework reconhecível (PAS/BAB/AIDA), não fatos soltos?
 □ O fechamento tem UM CTA primário (salvar/enviar/comentar) + o "siga"?

@@ -10,6 +10,7 @@ import {
   buildArticleExtractor,
   HttpArticleExtractor,
 } from "@/services/enrichment";
+import { buildImageSelector } from "@/services/imagery";
 import { AgenticRagProvider } from "@/services/llm/agentic-rag-provider";
 import { AnthropicLlmProvider } from "@/services/llm/anthropic-provider";
 import type { LlmProvider } from "@/services/llm/llm-provider";
@@ -30,6 +31,7 @@ import {
   filterAlreadyProcessed,
   markAsProcessed,
   saveNewsItem,
+  saveNewsItemImage,
 } from "@/services/storage/news-item-store";
 import { outputDir, purgeExpiredRejected } from "@/services/publishing";
 import {
@@ -171,6 +173,7 @@ export async function runPipelineOnce(
         extractor,
         feeds: activeFeeds(settings),
         keywords: settings.keywords,
+        selectImage: buildImageSelector(),
         ...(runId ? { pipelineRunId: runId } : {}),
       }),
     trigger,
@@ -221,5 +224,7 @@ export async function generateFromLinkOnce(url: string) {
     saveNewsItem,
     saveDraft,
     markAsProcessed,
+    selectImage: buildImageSelector(),
+    saveNewsItemImage,
   });
 }

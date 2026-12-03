@@ -6,7 +6,11 @@
 // Os TIPOS são contratos de domínio (vivem em src/types); aqui ficam só os DADOS.
 // Prioridade de coleta: RSS -> API de notícias -> scraping (último recurso) (DEC-004).
 
-import type { NewsApiQueryConfig, RssFeedConfig } from "@/types";
+import type {
+  InstagramAccountConfig,
+  NewsApiQueryConfig,
+  RssFeedConfig,
+} from "@/types";
 
 export const rssFeeds: RssFeedConfig[] = [
   // --- Fontes internacionais (inglês) ---
@@ -90,3 +94,14 @@ export const newsApiQueries: NewsApiQueryConfig[] = [
   //   provider: "newsapi",
   // },
 ];
+
+/**
+ * Contas do Instagram acompanhadas como fonte (DEC-035) — API oficial
+ * (Business Discovery), NUNCA scraping. Só entram contas PÚBLICAS
+ * Business/Creator (veículos, empresas, instituições, criadores do nicho);
+ * a API recusa perfis pessoais. Exige INSTAGRAM_GRAPH_TOKEN e
+ * INSTAGRAM_BUSINESS_ACCOUNT_ID no .env — sem eles, a lista é ignorada.
+ *
+ * Exemplo: { id: "ig-exemplo", handle: "perfil_do_veiculo" }
+ */
+export const instagramAccounts: InstagramAccountConfig[] = [];

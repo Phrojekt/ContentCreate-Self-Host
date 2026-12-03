@@ -1,6 +1,6 @@
 // Barrel + composition root do enriquecimento (leitura do artigo — Bloco 2).
 import { logger } from "@/lib/logger";
-import type { NewsItem } from "@/types";
+import type { ImageCandidate, NewsItem } from "@/types";
 import type { ArticleExtractor } from "./article-extractor";
 import { HttpArticleExtractor } from "./article-extractor";
 
@@ -28,14 +28,23 @@ export async function enrichWithArticle(
 ): Promise<NewsItem> {
   let body: string | null;
   let pageDate: Date | null = null;
+  let pageImages: ImageCandidate[] = [];
   if (extractor.extractWithDate) {
     const page = await extractor.extractWithDate(item.url);
     body = page?.body ?? null;
     pageDate = page?.publishedAt ?? null;
+    pageImages = page?.images ?? [];
   } else {
     body = await extractor.extract(item.url);
   }
-  const base: NewsItem = pageDate ? { ...item, pageDate } : item;
+  let base: NewsItem = pageDate ? { ...item, pageDate } : item;
+  if (pageImages.length > 0) {
+    // Candidatas da página (og:image etc.) somam às do feed (DEC-034).
+    base = {
+      ...base,
+      imageCandidates: [...(item.imageCandidates ?? []), ...pageImages],
+    };
+  }
   if (!body || body.length < item.summary.length * MIN_GAIN_RATIO) {
     return base;
   }

@@ -43,3 +43,19 @@ export async function markAsProcessed(items: NewsItem[]): Promise<void> {
     });
   }
 }
+
+/**
+ * Grava a imagem escolhida pela camada de imagem (DEC-034). Sem escolhida,
+ * ZERA `imageUrl`: a do feed não passou na validação (webp, logo, pequena…)
+ * e não pode chegar ao renderer.
+ */
+export async function saveNewsItemImage(
+  newsItemId: string,
+  imageUrl: string | null,
+  imageMeta: unknown,
+): Promise<void> {
+  await prisma.newsItem.update({
+    where: { id: newsItemId },
+    data: { imageUrl, imageMeta: JSON.stringify(imageMeta) },
+  });
+}

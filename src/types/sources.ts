@@ -20,3 +20,15 @@ export type NewsApiQueryConfig = {
   language: string;
   provider: NewsApiProvider;
 };
+
+/**
+ * Conta do Instagram acompanhada como fonte (DEC-035). Só contas PÚBLICAS
+ * Business/Creator — a API oficial (Business Discovery) recusa perfis pessoais.
+ */
+export type InstagramAccountConfig = {
+  id: string;
+  /** @ do perfil, sem o "@" (ex.: "nasa"). */
+  handle: string;
+  /** Nome creditado no post. Default: "Instagram @handle". */
+  sourceName?: string;
+};

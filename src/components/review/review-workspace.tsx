@@ -12,6 +12,8 @@ import {
   IconExternal,
 } from "@/components/ui/icons";
 import { ExportDialog } from "@/components/export/export-dialog";
+import { CoverImagePanel } from "@/components/review/cover-image-panel";
+import type { CoverImageInfo } from "@/lib/cover-image";
 import { callApi, isTypingTarget } from "@/components/ui/client-api";
 import { Toast, useToast } from "@/components/ui/toast";
 import {
@@ -61,6 +63,8 @@ export interface SelectedDraft {
   /** Verificações automáticas legíveis (UI-21); null sem nota. */
   checks: QualityCheck[] | null;
   attempts: number | null;
+  /** Foto da capa e o relatório da verificação (DEC-034). */
+  image: CoverImageInfo;
 }
 
 /** Rascunhos por página na fila (evita a lista gigante e a rolagem infinita). */
@@ -699,6 +703,20 @@ export function ReviewWorkspace({
                   <IconExternal size={14} />
                 </a>
               </div>
+
+              {selected && (
+                <CoverImagePanel
+                  key={selected.id}
+                  draftId={selected.id}
+                  editable={selected.editable && !locked}
+                  info={selected.image}
+                  onChanged={() => {
+                    setSlide(1);
+                    setPreviewVersion((v) => v + 1);
+                    startTransition(() => router.refresh());
+                  }}
+                />
+              )}
 
               <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-5">
                 <div className="flex items-center justify-between">

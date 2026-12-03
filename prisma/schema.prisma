@@ -39,7 +39,12 @@ model NewsItem {
   canonicalUrl String   @unique
   source       String
   publishedAt  DateTime
+  /// Imagem da capa VALIDADA pela esteira (DEC-034): formato real JPEG/PNG/GIF,
+  /// resolução e proporção conferidas. null = nenhuma serviu (layout sem foto).
   imageUrl     String?
+  /// JSON `{ checkedAt, chosen, rejected[], judge? }` da seleção de imagem (DEC-034).
+  /// null = notícia anterior à camada de imagem (imageUrl não foi validada).
+  imageMeta    String?
   collectedAt  DateTime @default(now())
   drafts       Draft[]
 }

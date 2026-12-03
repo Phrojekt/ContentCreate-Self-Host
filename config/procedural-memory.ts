@@ -111,4 +111,41 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
       "Para conceito técnico em alta ou crença comum equivocada (pilar P4), o arquétipo Contexto que desfaz um mito específico gera mais saves e shares que um resumo genérico — nomeie a crença errada e corrija com o fato, sem soar condescendente.",
     category: "default",
   },
+  // Comunicologia aplicada (DEC-036) — destilada de `docs/brain/comunicologia.md`.
+  // Recuperada por similaridade como as demais; R9 do prompt é o resumo fixo.
+  {
+    id: "com-lasswell-mensagem-central",
+    content:
+      "Antes de escrever, responda: quem diz (a conta, voz sóbria), o quê (UMA mensagem central em até 20 palavras: fato + 'e daí'), a quem (o decisor não técnico), em que canal (carrossel no celular, 3 s na capa) e com que efeito (salvar, enviar ou comentar). Slide que não serve à mensagem central é ruído e sai.",
+  },
+  {
+    id: "com-ruido-sinal",
+    content:
+      "Cada frase é sinal ou ruído. Teste: apague a frase — se o slide não perdeu informação, ela era ruído. Ruído semântico (jargão sem explicação), de forma (duas ideias no mesmo slide, número sem régua) e de redundância (repetir o fato com outras palavras) derrubam a retenção.",
+  },
+  {
+    id: "com-grice",
+    content:
+      "Siga o contrato implícito com o leitor (máximas de Grice): quantidade — o necessário e nada além; qualidade — só o que tem base no texto; relevância — nada fora da mensagem central; modo — claro, ordenado, sem ambiguidade. Quebrar o contrato custa a confiança do post inteiro.",
+  },
+  {
+    id: "com-enquadramento-etico",
+    content:
+      "O enquadramento (ameaça, oportunidade, custo, conflito, novidade) é escolha ética: use o que o FATO sustenta, nunca o que dá mais clique. Notícia de demissão não vira 'IA rouba empregos' se a matéria não diz isso. Declare a incerteza quando existir ('a empresa afirma', 'ainda sem dados independentes').",
+  },
+  {
+    id: "com-carga-cognitiva",
+    content:
+      "O leitor tem pouca memória de trabalho: no máximo 2 números por slide, cada um com o que mede; exemplo concreto (nome, cena, objeto) onde o abstrato travaria. O mais forte vai na capa (primazia) e a mensagem central volta em uma frase no fechamento (recência).",
+  },
+  {
+    id: "com-persuasao-etica",
+    content:
+      "Persuasão só com elementos verdadeiros: autoridade real (fonte, pesquisa, cargo citado), prova social que está no texto, urgência só com prazo real. Proibido apelo ao medo, urgência falsa ('corra', 'antes que seja tarde') e adesão inflada ('todo mundo está usando').",
+  },
+  {
+    id: "com-open-loop-tensao",
+    content:
+      "Tensão faz deslizar: cada slide fecha abrindo uma pergunta que o próximo responde, e a história tem mudança de estado (antes × depois, expectativa × realidade) com agente visível (quem fez, quem é afetado). A lacuna aberta é SEMPRE fechada dentro do carrossel.",
+  },
 ];

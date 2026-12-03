@@ -20,17 +20,34 @@ export const IMAGE_FETCH_TIMEOUT_MS = 8_000;
 export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
 /**
- * Formatos de raster que o resvg (via Satori) decodifica de forma confiável
- * ao embutir a imagem de fundo como data URI. `webp`/`avif` (comuns em CDNs de
- * notícias — inclusive em itens vindos de busca por API) não têm decoder
- * garantido no resvg: em vez de falhar, o layer sai corrompido/em branco por
- * cima do texto ("capa quebrada"). Fora desta lista, cai para fundo sólido.
+ * Formatos de raster que o resvg (via Satori) decodifica de forma confiável:
+ * JPEG, PNG e GIF (lista em `services/imagery/image-policy.ts`). `webp`/`avif`
+ * (comuns em CDNs de notícias) não têm decoder garantido no resvg: o layer sai
+ * corrompido/em branco por cima do texto. O formato é sempre lido pelos BYTES.
+ *
+ * `Accept` enviado ao baixar imagens (seleção E render). Sem `image/webp` nem
+ * `image/avif`: CDNs que negociam formato pelo cabeçalho devolvem JPEG/PNG na
+ * mesma URL — muitas "imagens webp" viram válidas só por pedir direito.
  */
-export const SUPPORTED_BACKGROUND_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-]);
+export const IMAGE_ACCEPT_HEADER = "image/jpeg,image/png,image/gif;q=0.9";
+
+// ─── Camada de qualidade da imagem da capa (DEC-034) ───────────────────────
+/** Resolução mínima: abaixo disso a foto fica borrada esticada a 1080px. */
+export const IMAGE_MIN_WIDTH = 600;
+export const IMAGE_MIN_HEIGHT = 315;
+/** Proporção (largura/altura) aceitável — fora disso o recorte perde o assunto. */
+export const IMAGE_MIN_ASPECT = 0.5;
+export const IMAGE_MAX_ASPECT = 2.4;
+/** Proporção ideal para os recortes da capa (entre 1:1/4:5 e o 16:9 das fotos). */
+export const IMAGE_TARGET_ASPECT = 1.33;
+/** Abaixo disso é ícone, placeholder ou pixel de rastreio. */
+export const IMAGE_MIN_BYTES = 8 * 1024;
+/** Nota mínima (0–100) para a imagem entrar na capa. */
+export const IMAGE_MIN_SCORE = 40;
+/** Quantas candidatas no máximo baixar por notícia (custo de rede). */
+export const IMAGE_MAX_PROBES = 5;
+/** Quantas candidatas no máximo mandar ao juiz visual (custo de LLM). */
+export const IMAGE_MAX_JUDGED = 2;
 
 /** Estilo visual padrão (DEC-030) — o layout original "terminal editorial". */
 export const DEFAULT_TEMPLATE_STYLE: TemplateStyle = "terminal";
