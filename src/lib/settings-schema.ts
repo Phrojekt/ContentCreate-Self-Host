@@ -4,7 +4,10 @@
 
 import { keywords as defaultKeywords } from "@config/keywords";
 import { projectConfig } from "@config/project.config";
-import { rssFeeds as defaultFeeds } from "@config/sources";
+import {
+  instagramAccounts as defaultInstagram,
+  rssFeeds as defaultFeeds,
+} from "@config/sources";
 import { z } from "zod";
 
 import {
@@ -72,6 +75,31 @@ export const feedSchema = z.object({
   enabled: z.boolean().default(true),
 });
 export type FeedSetting = z.infer<typeof feedSchema>;
+
+/** Conta Business/Creator pública do Instagram (API oficial — DEC-035). */
+export const instagramAccountSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[a-z0-9._-]+$/, "id inválido"),
+  handle: z
+    .string()
+    .trim()
+    .transform((h) => h.replace(/^@/, "").toLowerCase())
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^[a-z0-9._]{1,30}$/,
+          "@ inválido (letras, números, ponto e sublinhado)",
+        ),
+    ),
+  sourceName: z.string().trim().max(80).optional(),
+  enabled: z.boolean().default(true),
+});
+export type InstagramAccountSetting = z.infer<typeof instagramAccountSchema>;
 
 export const settingsSchema = z.object({
   profile: z.object({
@@ -156,6 +184,13 @@ export const settingsSchema = z.object({
       (f) => new Set(f.map((x) => x.id)).size === f.length,
       "dois feeds com o mesmo id",
     ),
+  instagramAccounts: z
+    .array(instagramAccountSchema)
+    .max(20, "no máximo 20 contas")
+    .refine(
+      (a) => new Set(a.map((x) => x.handle)).size === a.length,
+      "a mesma conta duas vezes",
+    ),
 });
 
 export type AppSettingsData = z.infer<typeof settingsSchema>;
@@ -191,6 +226,7 @@ export function defaultSettings(): AppSettingsData {
     },
     design: { style: DEFAULT_TEMPLATE_STYLE },
     feeds: defaultFeeds.map((f) => ({ ...f, enabled: true })),
+    instagramAccounts: defaultInstagram.map((a) => ({ ...a, enabled: true })),
   };
 }
 
@@ -234,6 +270,7 @@ export function resolveSettings(raw: unknown): AppSettingsData {
     "keywords",
     "design",
     "feeds",
+    "instagramAccounts",
   ] as const) {
     if (!(key in obj)) continue;
     const parsed = settingsSchema.shape[key].safeParse(obj[key]);
@@ -295,6 +332,17 @@ export function activeFeeds(s: AppSettingsData) {
   return s.feeds
     .filter((f) => f.enabled)
     .map(({ id, url, sourceName }) => ({ id, url, sourceName }));
+}
+
+/** Contas do Instagram ativas, no formato da coleta. */
+export function activeInstagramAccounts(s: AppSettingsData) {
+  return s.instagramAccounts
+    .filter((a) => a.enabled)
+    .map(({ id, handle, sourceName }) => ({
+      id,
+      handle,
+      ...(sourceName ? { sourceName } : {}),
+    }));
 }
 
 /**

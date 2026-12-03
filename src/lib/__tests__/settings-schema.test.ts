@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   activeFeeds,
+  activeInstagramAccounts,
   brandProfileOf,
   defaultSettings,
   resolveSettings,
@@ -128,5 +129,32 @@ describe("settings (DEC-027)", () => {
     expect(activeFeeds(s)).toEqual([
       { id: "a", url: "https://a.com/f", sourceName: "A" },
     ]);
+  });
+});
+
+describe("contas do Instagram (DEC-035)", () => {
+  it("normaliza o @, recusa lixo e conta repetida", () => {
+    const parse = (instagramAccounts: unknown) =>
+      settingsSchema.shape.instagramAccounts.safeParse(instagramAccounts);
+    const ok = parse([{ id: "nasa", handle: "@NASA", enabled: true }]);
+    expect(ok.success && ok.data[0]!.handle).toBe("nasa");
+    expect(
+      parse([{ id: "x", handle: "https://instagram.com/x" }]).success,
+    ).toBe(false);
+    const a = { id: "a", handle: "a", enabled: true };
+    expect(parse([a, { ...a, id: "b" }]).success).toBe(false);
+  });
+
+  it("settings antigas sem a seção caem no padrão; ativas viram config de coleta", () => {
+    const s = resolveSettings({ profile: defaultSettings().profile });
+    expect(s.instagramAccounts).toEqual(defaultSettings().instagramAccounts);
+    const withIg = {
+      ...s,
+      instagramAccounts: [
+        { id: "a", handle: "a", enabled: true },
+        { id: "b", handle: "b", sourceName: "B", enabled: false },
+      ],
+    };
+    expect(activeInstagramAccounts(withIg)).toEqual([{ id: "a", handle: "a" }]);
   });
 });
