@@ -5,6 +5,11 @@ import { copyOverlapRatio } from "./originality-check";
 import { unsupportedYears, type YearContext } from "./year-check";
 import { quantityMismatches } from "./fact-check";
 import { repeatedSlidePairs } from "./repetition-check";
+import {
+  heavySlides,
+  MAX_NUMBERS_PER_SLIDE,
+  unsupportedAlarmTerms,
+} from "./framing-check";
 import type { ContentTarget } from "./content-target";
 import type { LlmOutput } from "./llm-provider";
 import type { SlideContent } from "@/types";
@@ -42,6 +47,11 @@ export interface ScoreBreakdown {
    * ("seis semanas" → "6 meses"). Teto 70: é erro de fato.
    */
   factGuard: number;
+  /**
+   * 10 pts (R9, DEC-038) — PENALIDADE: slide de contexto com mais de 2 números
+   * ou vocabulário de urgência/medo que a matéria não usa. Teto 85.
+   */
+  framing: number;
 }
 
 export interface ScoreResult {
@@ -438,6 +448,34 @@ export function scoreOutput(
     }
   }
 
+  // ─── 15. Enquadramento (R9, DEC-038) ───────────────────────────────────────
+  let framing = 10;
+  const heavy = heavySlides(slides);
+  if (heavy.length > 0) {
+    framing -= Math.min(6, heavy.length * 3);
+    violations.push(
+      `Enquadramento (R9): ${heavy
+        .map(
+          (h) =>
+            `slide ${h.index + 1} tem ${h.numbers.length} números (${h.numbers.join(", ")})`,
+        )
+        .join(
+          "; ",
+        )} — no máximo ${MAX_NUMBERS_PER_SLIDE} por slide; deixe só os que sustentam a mensagem central`,
+    );
+  }
+  const alarm = unsupportedAlarmTerms(
+    textUnits.map((u) => u.text).join("\n"),
+    sourceText,
+  );
+  if (alarm.length > 0) {
+    framing = Math.max(0, framing - 5);
+    violations.push(
+      `Enquadramento (R9): vocabulário de urgência/medo que a matéria não usa ("${alarm.join('", "')}") — enquadre pelo que o fato sustenta, sem alarme`,
+    );
+  }
+  if (framing < 10) hardCap = Math.min(hardCap, 85);
+
   const rawTotal =
     slideCount +
     leadQuality +
@@ -452,7 +490,8 @@ export function scoreOutput(
     (clarity - 10) +
     (yearGuard - 10) +
     (repetition - 10) +
-    (factGuard - 10);
+    (factGuard - 10) +
+    (framing - 10);
   const total = Math.min(100, hardCap, rawTotal);
 
   return {
@@ -473,6 +512,7 @@ export function scoreOutput(
       yearGuard,
       repetition,
       factGuard,
+      framing,
     },
     violations,
   };

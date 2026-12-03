@@ -43,6 +43,12 @@ const CRITERIA: { key: string; label: string; max: number; ok: string }[] = [
     ok: "cada slide traz uma informação nova",
   },
   {
+    key: "framing",
+    label: "Enquadramento",
+    max: 10,
+    ok: "até 2 números por slide e sem urgência ou medo falsos",
+  },
+  {
     key: "yearGuard",
     label: "Datas e anos",
     max: 10,
@@ -93,6 +99,7 @@ const MATCH: Record<string, RegExp> = {
   yearGuard: /^Ano\b/,
   factGuard: /^Número trocado/,
   repetition: /^Repetição/,
+  framing: /^Enquadramento/,
   originality: /c[oó]pia|literal|original/i,
   archetypeVariety: /arqu[eé]tipo/i,
   lastSlide: /[uú]ltimo slide|cta|pergunta/i,
