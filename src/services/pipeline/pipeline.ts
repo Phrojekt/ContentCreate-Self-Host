@@ -31,7 +31,7 @@ import {
   saveNewsItem,
   saveNewsItemImage,
 } from "@/services/storage/news-item-store";
-import type { NewsItem, RssFeedConfig } from "@/types";
+import type { InstagramAccountConfig, NewsItem, RssFeedConfig } from "@/types";
 import { buildSourceStats, type SourceStat } from "./source-stats";
 
 export interface PipelineResult {
@@ -60,6 +60,8 @@ export interface PipelineDeps {
   pipelineRunId?: string;
   /** Feeds ativos (DEC-027 — editáveis na UI). Default: config/sources.ts. */
   feeds?: RssFeedConfig[];
+  /** Contas do Instagram ativas (DEC-035). Default: config/sources.ts. */
+  instagram?: InstagramAccountConfig[];
   /** Palavras-chave (DEC-027). Default: config/keywords.ts. */
   keywords?: KeywordsConfig;
   /**
@@ -88,6 +90,7 @@ export async function runPipeline(
   const { items: collected, errors: collectErrors } = await collect({
     onFeedFailed: (name) => failedFeeds.push(name),
     feeds,
+    ...(deps.instagram ? { instagram: deps.instagram } : {}),
   });
   const configuredSources = feeds.map((f) => f.sourceName);
   const fullArticleSources: string[] = [];

@@ -17,6 +17,7 @@ import type { LlmProvider } from "@/services/llm/llm-provider";
 import type { JsonCompleter } from "@/services/llm/slide-assist";
 import {
   activeFeeds,
+  activeInstagramAccounts,
   brandProfileOf,
   type BrandProfile,
 } from "@/lib/settings-schema";
@@ -172,6 +173,7 @@ export async function runPipelineOnce(
         embedder,
         extractor,
         feeds: activeFeeds(settings),
+        instagram: activeInstagramAccounts(settings),
         keywords: settings.keywords,
         selectImage: buildImageSelector(),
         ...(runId ? { pipelineRunId: runId } : {}),

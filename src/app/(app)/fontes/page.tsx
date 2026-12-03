@@ -4,6 +4,7 @@ import {
   SourcesEditor,
   type FeedHealth,
 } from "@/components/settings/sources-editor";
+import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
 import { sourcesFailingConsecutively } from "@/services/pipeline/source-stats";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
@@ -58,6 +59,10 @@ export default async function FontesPage() {
         <SourcesEditor
           initialFeeds={settings.feeds}
           initialKeywords={settings.keywords}
+          initialInstagram={settings.instagramAccounts}
+          instagramReady={Boolean(
+            env.INSTAGRAM_GRAPH_TOKEN && env.INSTAGRAM_BUSINESS_ACCOUNT_ID,
+          )}
           health={health}
           statsNote={
             lastWithStats

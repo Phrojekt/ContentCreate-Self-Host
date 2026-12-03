@@ -5,7 +5,11 @@ import { useState, useTransition } from "react";
 
 import { callApi } from "@/components/ui/client-api";
 import { Toast, useToast } from "@/components/ui/toast";
-import type { AppSettingsData, FeedSetting } from "@/lib/settings-schema";
+import type {
+  AppSettingsData,
+  FeedSetting,
+  InstagramAccountSetting,
+} from "@/lib/settings-schema";
 import { BusyLabel } from "@/components/ui/busy-label";
 
 export interface FeedHealth {
@@ -179,12 +183,17 @@ function KeywordEditor({
 export function SourcesEditor({
   initialFeeds,
   initialKeywords,
+  initialInstagram,
+  instagramReady,
   health,
   statsNote,
   apiNote,
 }: {
   initialFeeds: FeedSetting[];
   initialKeywords: Keywords;
+  initialInstagram: InstagramAccountSetting[];
+  /** Token e conta do Graph API configurados no servidor. */
+  instagramReady: boolean;
   health: Record<string, FeedHealth>;
   statsNote: string;
   apiNote: string | null;
@@ -196,7 +205,13 @@ export function SourcesEditor({
   const [keywords, setKeywords] = useState<Keywords>(initialKeywords);
   const [savedFeeds, setSavedFeeds] = useState(JSON.stringify(initialFeeds));
   const [savedKw, setSavedKw] = useState(JSON.stringify(initialKeywords));
-  const [busy, setBusy] = useState<"feeds" | "keywords" | null>(null);
+  const [accounts, setAccounts] =
+    useState<InstagramAccountSetting[]>(initialInstagram);
+  const [savedIg, setSavedIg] = useState(JSON.stringify(initialInstagram));
+  const [newHandle, setNewHandle] = useState("");
+  const [busy, setBusy] = useState<"feeds" | "keywords" | "instagram" | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [tests, setTests] = useState<Record<string, TestResult | "loading">>(
     {},
@@ -206,6 +221,7 @@ export function SourcesEditor({
 
   const feedsDirty = JSON.stringify(feeds) !== savedFeeds;
   const kwDirty = JSON.stringify(keywords) !== savedKw;
+  const igDirty = JSON.stringify(accounts) !== savedIg;
   const activeCount = feeds.filter((f) => f.enabled).length;
 
   const setFeed = (id: string, patch: Partial<FeedSetting>) =>
@@ -242,15 +258,28 @@ export function SourcesEditor({
     setNewUrl("");
   }
 
-  async function save(section: "feeds" | "keywords") {
+  function addAccount() {
+    const handle = newHandle.trim().replace(/^@/, "").toLowerCase();
+    if (!handle || accounts.some((a) => a.handle === handle)) return;
+    setAccounts((list) => [...list, { id: handle, handle, enabled: true }]);
+    setNewHandle("");
+  }
+
+  async function save(section: "feeds" | "keywords" | "instagram") {
     setBusy(section);
     setError(null);
     try {
       await callApi("/api/settings", {
         method: "PATCH",
-        body: section === "feeds" ? { feeds } : { keywords },
+        body:
+          section === "feeds"
+            ? { feeds }
+            : section === "instagram"
+              ? { instagramAccounts: accounts }
+              : { keywords },
       });
       if (section === "feeds") setSavedFeeds(JSON.stringify(feeds));
+      else if (section === "instagram") setSavedIg(JSON.stringify(accounts));
       else setSavedKw(JSON.stringify(keywords));
       show({ message: "Salvo — vale a partir da próxima rodada." });
       startTransition(() => router.refresh());
@@ -474,6 +503,107 @@ export function SourcesEditor({
             {statsNote}
             {apiNote ? ` ${apiNote}` : ""}
           </p>
+        </div>
+      </section>
+
+      <section aria-label="Contas do Instagram" className={card}>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="m-0 text-base font-semibold">
+            Contas do Instagram{" "}
+            <span className="font-mono text-[13px] font-medium text-muted">
+              {accounts.filter((a) => a.enabled).length} ativas de{" "}
+              {accounts.length}
+            </span>
+          </h2>
+          <button
+            type="button"
+            disabled={!igDirty || busy !== null}
+            onClick={() => void save("instagram")}
+            className={btnPrimary}
+          >
+            <BusyLabel
+              busy={busy === "instagram"}
+              label="Salvar contas"
+              busyLabel="Salvando…"
+            />
+          </button>
+        </div>
+        <p className="m-0 mb-3 text-[13px] text-muted">
+          Só contas Business ou Creator públicas, lidas pela API oficial da Meta
+          (nunca por raspagem). Entram apenas o texto da legenda e o link; as
+          fotos não são reaproveitadas.
+        </p>
+        {!instagramReady && (
+          <p className="m-0 mb-3 rounded-xl bg-warn-bg px-3 py-2 text-[13px] text-warn-ink">
+            A API do Instagram não está configurada no servidor
+            (INSTAGRAM_GRAPH_TOKEN e INSTAGRAM_BUSINESS_ACCOUNT_ID). As contas
+            ficam salvas, mas só serão coletadas depois disso.
+          </p>
+        )}
+        <ul className="m-0 mb-3 flex list-none flex-col gap-2 p-0">
+          {accounts.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={a.enabled}
+                  onChange={(e) =>
+                    setAccounts((list) =>
+                      list.map((x) =>
+                        x.id === a.id ? { ...x, enabled: e.target.checked } : x,
+                      ),
+                    )
+                  }
+                />
+                <span className="font-mono font-medium">@{a.handle}</span>
+              </label>
+              {!a.enabled && (
+                <span className="text-xs font-semibold text-muted">
+                  Pausada
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label={`Remover @${a.handle}`}
+                onClick={() =>
+                  setAccounts((list) => list.filter((x) => x.id !== a.id))
+                }
+                className={`${btn} ml-auto text-discard`}
+              >
+                Remover
+              </button>
+            </li>
+          ))}
+          {accounts.length === 0 && (
+            <li className="text-sm text-muted">Nenhuma conta cadastrada.</li>
+          )}
+        </ul>
+        <div className="flex gap-2">
+          <label htmlFor="ig-add" className="sr-only">
+            @ da conta do Instagram
+          </label>
+          <input
+            id="ig-add"
+            value={newHandle}
+            placeholder="@conta (sem a URL)"
+            maxLength={31}
+            onChange={(e) => setNewHandle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addAccount();
+              }
+            }}
+            className={input}
+          />
+          <button
+            type="button"
+            onClick={addAccount}
+            disabled={!newHandle.trim()}
+            className={btn}
+          >
+            Adicionar
+          </button>
         </div>
       </section>
 
