@@ -34,11 +34,28 @@ ou uma ilustração editorial claramente ligada ao tema.
 Responda SÓ com JSON: {"adequada": true|false, "motivo": "<até 12 palavras, em português>"}`;
 }
 
+/** Modelo multimodal usado quando OLLAMA_VISION_MODEL não é definido (DEC-041). */
+export const DEFAULT_VISION_MODEL = "qwen2.5vl:7b";
+
+/**
+ * Modelo do juiz a partir do env: vazio/ausente → padrão; "off", "none",
+ * "false" ou "0" → desligado (`null`).
+ */
+export function resolveVisionModel(value: string | undefined): string | null {
+  const v = value?.trim();
+  if (!v) return DEFAULT_VISION_MODEL;
+  return /^(off|none|false|0|desligado)$/i.test(v) ? null : v;
+}
+
+/** Falhas seguidas (Ollama fora do ar/sem o modelo) até desistir da rodada. */
+const MAX_CONSECUTIVE_FAILURES = 2;
+
 export class OllamaVisionJudge implements ImageJudge {
   readonly id: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
   private readonly fetchFn: typeof fetch;
+  private failures = 0;
 
   constructor(private readonly options: OllamaVisionJudgeOptions) {
     this.id = `ollama-vision:${options.model}`;
@@ -55,6 +72,8 @@ export class OllamaVisionJudge implements ImageJudge {
     title: string;
     summary: string;
   }): Promise<{ suitable: boolean; reason: string } | null> {
+    // Disjuntor: Ollama indisponível não pode custar um timeout por imagem.
+    if (this.failures >= MAX_CONSECUTIVE_FAILURES) return null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
@@ -71,10 +90,15 @@ export class OllamaVisionJudge implements ImageJudge {
           options: { temperature: 0 },
         }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        this.failures++;
+        return null;
+      }
+      this.failures = 0;
       const body = (await res.json()) as { response?: string };
       return parseJudgeVerdict(body.response ?? "");
     } catch (err) {
+      this.failures++;
       logger.debug(
         { err: err instanceof Error ? err.message : String(err) },
         "Juiz visual indisponível — vale a heurística",
