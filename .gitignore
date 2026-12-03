@@ -77,3 +77,6 @@ next-env.d.ts
 /.obsidian/
 /.vscode/
 /.idea/
+
+# imagens geradas por IA local (DEC-042)
+/data/generated/

@@ -9,7 +9,8 @@ export type ImageOrigin =
   | "twitter" // <meta name="twitter:image">
   | "feed" // enclosure / media:content / media:thumbnail do RSS, imagem da API
   | "article" // <img> dentro do <article>
-  | "link"; // <link rel="image_src">
+  | "link" // <link rel="image_src">
+  | "generated"; // ilustração gerada por IA local (DEC-042)
 
 /** Uma imagem candidata a capa, ainda NÃO baixada/validada. */
 export interface ImageCandidate {

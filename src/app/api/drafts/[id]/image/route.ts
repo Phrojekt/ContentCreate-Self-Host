@@ -5,6 +5,7 @@ import { toErrorResponse } from "@/lib/errors";
 import {
   buildDraftImageDeps,
   listDraftImageOptions,
+  regenerateDraftImage,
   setDraftImage,
   setDraftSupportPhotos,
 } from "@/services/imagery";
@@ -27,6 +28,20 @@ const putSchema = z.union([
   z.object({ url: z.string().trim().url().max(2048).nullable() }),
   z.object({ support: z.boolean() }),
 ]);
+
+/** Gera uma nova ilustração por IA (DEC-042). Pode levar de 1 a 2 minutos. */
+export async function POST(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { id } = await context.params;
+    const chosen = await regenerateDraftImage(id, buildDraftImageDeps());
+    return NextResponse.json({ ok: true, chosen });
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
 
 /** Define (`url`) ou remove (`null`) a foto da capa — revalida no servidor. */
 export async function PUT(

@@ -7,10 +7,15 @@ import { galleryOf } from "@/lib/cover-image";
 import { AppError } from "@/lib/errors";
 import { isPublicHttpUrl } from "@/lib/link-guard";
 import { isNoScrapeUrl } from "@/lib/scrape-policy";
-import type { ImageCandidate, NewsItem, PostImageChoice } from "@/types";
+import type {
+  ImageCandidate,
+  ImageSelection,
+  NewsItem,
+  PostImageChoice,
+} from "@/types";
 import { evaluateImageFacts, imageKey, isAcceptedFormat } from "./image-policy";
 import { probeImage, type ImageProbe } from "./image-probe";
-import { rankPostImages } from "./image-selector";
+import { imageMetaOf, rankPostImages } from "./image-selector";
 
 /** Teto de downloads ao montar as opções (o humano quer ver mais que 5). */
 const OPTIONS_MAX_PROBES = 10;
@@ -38,6 +43,8 @@ export interface DraftImageDeps {
     imageMeta: unknown,
   ) => Promise<void>;
   probe?: ImageProbe;
+  /** Gerador de ilustração (modo gerado, DEC-042). Ausente → sem "gerar nova". */
+  generate?: (item: NewsItem) => Promise<ImageSelection>;
   now?: () => Date;
 }
 
@@ -210,4 +217,40 @@ export async function setDraftSupportPhotos(
     ...rest,
     ...(enabled ? {} : { supportOff: true }),
   });
+}
+
+/** Gera uma NOVA ilustração por IA para o rascunho (capa + galeria). */
+export async function regenerateDraftImage(
+  draftId: string,
+  deps: DraftImageDeps,
+): Promise<PostImageChoice | null> {
+  const ctx = await loadEditable(draftId, deps);
+  if (!deps.generate) {
+    throw new AppError(
+      "A geração de imagens por IA está desligada (IMAGE_SOURCE=news).",
+      409,
+      "IMAGE_GENERATION_OFF",
+    );
+  }
+  const selection = await deps.generate({
+    title: ctx.title,
+    summary: ctx.summary,
+    url: ctx.url,
+    canonicalUrl: ctx.url,
+    source: ctx.source,
+    publishedAt: ctx.publishedAt,
+  });
+  if (!selection.chosen) {
+    throw new AppError(
+      "Não consegui gerar a imagem agora — o ComfyUI está no ar?",
+      503,
+      "IMAGE_GENERATOR_UNAVAILABLE",
+    );
+  }
+  const { supportOff } = galleryOf(ctx.imageMeta);
+  await deps.save(ctx.newsItemId, selection.chosen.url, {
+    ...imageMetaOf(selection, (deps.now ?? (() => new Date()))()),
+    ...(supportOff ? { supportOff: true } : {}),
+  });
+  return selection.chosen;
 }

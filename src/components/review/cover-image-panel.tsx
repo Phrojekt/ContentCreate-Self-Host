@@ -66,6 +66,20 @@ export function CoverImagePanel({
   const [error, setError] = useState<string | null>(null);
   const [showRejected, setShowRejected] = useState(false);
   const [supportBusy, setSupportBusy] = useState(false);
+  const [generating, setGenerating] = useState(false);
+
+  async function generateNew() {
+    setGenerating(true);
+    setError(null);
+    try {
+      await callApi(`/api/drafts/${draftId}/image`, { method: "POST" });
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao gerar.");
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   async function toggleSupport() {
     setSupportBusy(true);
@@ -170,6 +184,31 @@ export function CoverImagePanel({
               ? "Sem foto: nenhuma imagem da matéria passou na verificação. A capa usa o layout sem foto."
               : "Sem foto na notícia. A capa usa o layout sem foto."}
         </p>
+      )}
+
+      {editable && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-2.5">
+          <span className="text-[13px] text-muted">
+            Ilustração própria por IA local — evita usar foto de terceiros.
+          </span>
+          <button
+            type="button"
+            disabled={generating}
+            onClick={() => void generateNew()}
+            className="h-8 rounded-[8px] border border-line-field bg-surface px-3 text-[13px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+          >
+            <BusyLabel
+              busy={generating}
+              label="Gerar nova ilustração"
+              busyLabel="Gerando… (até 2 min)"
+            />
+          </button>
+          {error && !open && (
+            <p role="alert" className="m-0 w-full text-[13px] text-discard">
+              {error}
+            </p>
+          )}
+        </div>
       )}
 
       {info.gallery.length > 0 && (
