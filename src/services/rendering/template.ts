@@ -15,6 +15,7 @@ import {
   fitStatValue,
   fitTitle,
   MONO,
+  supportPhoto,
   pad2,
   resolveArchetype,
   text,
@@ -357,12 +358,21 @@ function buildTerminalTemplate(
       ],
     );
   } else if (archetype === "context" || archetype === "closing") {
+    const photo =
+      archetype === "context" && data.supportImageUrl
+        ? data.supportImageUrl
+        : undefined;
     const { leadText, leadSize, bodyText, bodySize } = fitSlideText(
       data.lead ?? "",
       data.body ?? "",
+      Boolean(photo),
     );
 
     const textChildren: TemplateNode[] = [];
+    // Foto de apoio (DEC-037): largura do miolo menos régua do índice e gap.
+    if (photo) {
+      textChildren.push(supportPhoto(photo, width - 160 - 46 - 28, format));
+    }
     const eyebrow =
       data.eyebrow ?? (archetype === "closing" ? "RESUMO" : undefined);
     if (eyebrow?.trim()) {

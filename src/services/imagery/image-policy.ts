@@ -45,6 +45,17 @@ const NON_EDITORIAL_PATH =
   /(?:^|[/_.-])(?:logo|logotipo|favicon|sprite|icon|icons|avatar|gravatar|placeholder|no[-_]?image|default[-_]?(?:image|thumb|share|og)|og[-_]default|share[-_]default|blank|spacer|pixel|1x1|tracking|beacon|ads?|advert|banner[-_]?ad|doubleclick|badge|emoji)(?:[/_.-]|$)/i;
 
 /**
+ * CDNs que negociam o formato por parâmetro de query (imgix `fm=webp`; Thumbor
+ * assinado NÃO entra: trocar o formato quebra a assinatura → HTTP 400): pede JPEG da mesma foto em vez de descartá-la (DEC-037).
+ */
+export function preferRasterUrl(url: string): string {
+  return url.replace(
+    /([?&](?:fm|format|output|f|ext)=)(?:webp|avif)(?=&|$)/i,
+    "$1jpg",
+  );
+}
+
+/**
  * Peneira 1 — motivo para descartar a URL SEM baixá-la, ou `null` se passa.
  */
 export function prefilterImageUrl(candidate: ImageCandidate): string | null {
@@ -213,11 +224,19 @@ export function preScore(candidate: ImageCandidate): number {
   return ORIGIN_WEIGHT[candidate.origin] + declared;
 }
 
-/** Normaliza a URL para deduplicar a mesma imagem vinda de origens diferentes. */
+/**
+ * Chave da FOTO (não do arquivo): ignora host `www`, query e os sufixos de
+ * redimensionamento de CMS (`-1200x630`, `_400x300`, `-scaled`, `-e1699999`),
+ * para que variantes do mesmo arquivo não virem "duas fotos" na galeria.
+ */
 export function imageKey(url: string): string {
   try {
     const u = new URL(url);
-    return `${u.hostname.replace(/^www\./, "")}${u.pathname}`.toLowerCase();
+    const path = u.pathname
+      .toLowerCase()
+      .replace(/[-_]\d{2,4}x\d{2,4}(?=\.[a-z0-9]+$)/, "")
+      .replace(/-(scaled|e\d{6,})(?=\.[a-z0-9]+$)/, "");
+    return `${u.hostname.replace(/^www\./, "")}${path}`.toLowerCase();
   } catch {
     return url.toLowerCase();
   }

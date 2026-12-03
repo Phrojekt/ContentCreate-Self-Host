@@ -36,7 +36,9 @@ import {
   updateDraftStatus,
   type DraftDetail,
 } from "@/services/storage/draft-store";
-import { DEFAULT_TEMPLATE_STYLE } from "@/constants/rendering";
+import { DEFAULT_TEMPLATE_STYLE, GALLERY_MAX } from "@/constants/rendering";
+import { galleryOf } from "@/lib/cover-image";
+import { assignSupportImages } from "@/services/imagery/support-images";
 import type {
   PostData,
   PostFormat,
@@ -150,22 +152,30 @@ export function buildDraftSlides(
     ...(detail.imageUrl ? { backgroundImageUrl: detail.imageUrl } : {}),
   });
 
+  // Fotos de apoio dos slides internos (DEC-037): da galeria validada pela
+  // esteira, a menos que o humano as tenha desligado na Revisão.
+  const { gallery, supportOff } = galleryOf(detail.imageMeta);
+  const withSupport = (slides: PostData[]) =>
+    supportOff ? slides : assignSupportImages(slides, gallery, GALLERY_MAX);
+
   return carousel.enabled
-    ? buildCarouselSlides(
-        {
-          shortTitle: detail.draft.shortTitle,
-          caption: detail.draft.caption,
-          slides: detail.draft.slides,
-          hashtags: detail.draft.hashtags,
-          sourceCredit: detail.source,
-          date: base.date, // já formatada por buildPostData
-          variant,
-          ...lookProps,
-          ...(base.backgroundImageUrl
-            ? { backgroundImageUrl: base.backgroundImageUrl }
-            : {}),
-        },
-        { maxSlides: carousel.maxSlides },
+    ? withSupport(
+        buildCarouselSlides(
+          {
+            shortTitle: detail.draft.shortTitle,
+            caption: detail.draft.caption,
+            slides: detail.draft.slides,
+            hashtags: detail.draft.hashtags,
+            sourceCredit: detail.source,
+            date: base.date, // já formatada por buildPostData
+            variant,
+            ...lookProps,
+            ...(base.backgroundImageUrl
+              ? { backgroundImageUrl: base.backgroundImageUrl }
+              : {}),
+          },
+          { maxSlides: carousel.maxSlides },
+        ),
       )
     : [{ ...base, variant, ...lookProps, hashtags: detail.draft.hashtags }];
 }

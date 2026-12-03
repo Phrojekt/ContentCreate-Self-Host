@@ -14,7 +14,11 @@ export {
   selectPostImage,
 } from "./image-selector";
 export type { ImageJudge, SelectImageDeps } from "./image-selector";
-export { listDraftImageOptions, setDraftImage } from "./draft-image";
+export {
+  listDraftImageOptions,
+  setDraftImage,
+  setDraftSupportPhotos,
+} from "./draft-image";
 export type { DraftImageDeps, DraftImageOptions } from "./draft-image";
 export { probeImage } from "./image-probe";
 export type { ImageProbe, ProbeResult } from "./image-probe";

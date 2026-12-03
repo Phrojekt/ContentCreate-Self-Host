@@ -247,6 +247,7 @@ export async function getDraftImageContext(id: string) {
     source: record.newsItem.source,
     publishedAt: record.newsItem.publishedAt,
     imageUrl: record.newsItem.imageUrl,
+    imageMeta: record.newsItem.imageMeta,
   };
 }
 

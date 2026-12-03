@@ -229,24 +229,38 @@ export class SatoriRenderer implements PostRenderer {
     return { buffer, pixels, svg, width, height, format };
   }
 
-  /** Troca a URL da imagem por um data URI embutido; em falha, remove a imagem. */
+  /**
+   * Troca as URLs de imagem (fundo da capa e foto de apoio, DEC-037) por data
+   * URIs embutidos; em falha, remove SÓ a imagem que falhou.
+   */
   private async resolveBackground(data: PostData): Promise<PostData> {
-    if (!data.backgroundImageUrl) return data;
-
-    const dataUri = await this.fetchImageAsDataUri(data.backgroundImageUrl);
-    if (dataUri) return { ...data, backgroundImageUrl: dataUri };
-
-    logger.warn(
-      { url: data.backgroundImageUrl },
-      "Imagem de fundo indisponível — usando fundo sólido",
-    );
+    if (!data.backgroundImageUrl && !data.supportImageUrl) return data;
     // Tira SÓ a imagem. Antes devolvia um objeto novo com título/fonte/data e
     // perdia todo o resto (estilo, categoria, teaser, contador): a capa de
     // notícia com foto webp/avif sempre saía no estilo Terminal, sem cor da
     // categoria — "a capa não troca de template, só os slides seguintes".
-    const { backgroundImageUrl: _dropped, ...rest } = data;
-    void _dropped;
-    return rest;
+    const { backgroundImageUrl, supportImageUrl, ...rest } = data;
+    const [bg, support] = await Promise.all([
+      this.resolveImage(backgroundImageUrl, "Imagem de fundo"),
+      this.resolveImage(supportImageUrl, "Foto de apoio"),
+    ]);
+    return {
+      ...rest,
+      ...(bg ? { backgroundImageUrl: bg } : {}),
+      ...(support ? { supportImageUrl: support } : {}),
+    };
+  }
+
+  private async resolveImage(
+    url: string | undefined,
+    label: string,
+  ): Promise<string | null> {
+    if (!url) return null;
+    const dataUri = await this.fetchImageAsDataUri(url);
+    if (!dataUri) {
+      logger.warn({ url }, `${label} indisponível — layout sem a imagem`);
+    }
+    return dataUri;
   }
 
   private async fetchImageAsDataUri(url: string): Promise<string | null> {
