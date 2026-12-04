@@ -119,6 +119,9 @@ const CHECK_ICON: Record<QualityCheck["state"], [string, string]> = {
 
 type Busy = "approve" | "reject" | "publish" | null;
 
+/** Abas do painel de detalhes (Revisão v3): nada de coluna gigante. */
+type Panel = "legenda" | "imagens" | "checks";
+
 function hrefFor(tab: ReviewTab, id?: string): string {
   const q = new URLSearchParams();
   if (tab !== "pendentes") q.set("tab", tab);
@@ -174,7 +177,7 @@ export function ReviewWorkspace({
   const [previewVersion, setPreviewVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [slide, setSlide] = useState(1);
-  const [showDetails, setShowDetails] = useState(false);
+  const [panel, setPanel] = useState<Panel>("legenda");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(selected?.id);
   // Página da fila escolhida à mão. `null` = acompanha o rascunho selecionado
@@ -188,7 +191,7 @@ export function ReviewWorkspace({
     setSelectedId(selected?.id);
     setPageOverride(null);
     setSlide(1);
-    setShowDetails(false);
+    setPanel("legenda");
     setError(null);
   }
 
@@ -441,11 +444,11 @@ export function ReviewWorkspace({
               : "Nenhum rascunho pendente. Rode a esteira para gerar novos rascunhos."}
         </div>
       ) : (
-        <div className="grid items-start gap-5 md:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] xl:grid-cols-[minmax(280px,340px)_minmax(0,1fr)_minmax(300px,360px)]">
-          {/* Coluna 1 — fila */}
+        <div className="grid items-start gap-5 md:grid-cols-[minmax(220px,260px)_minmax(0,1fr)] xl:grid-cols-[minmax(260px,300px)_minmax(0,1fr)]">
+          {/* Coluna 1 — fila (acompanha a rolagem) */}
           <section
             aria-label="Fila de rascunhos"
-            className="hidden min-w-0 flex-col gap-1.5 md:row-span-2 md:flex xl:row-span-1"
+            className="hidden min-w-0 flex-col gap-1 md:sticky md:top-4 md:flex"
           >
             {totalPages > 1 && (
               <nav
@@ -493,9 +496,9 @@ export function ReviewWorkspace({
                   replace
                   scroll={false}
                   aria-current={on ? "true" : undefined}
-                  className={`flex w-full items-start gap-3 rounded-xl border py-3 pr-3 pl-3.5 text-left no-underline ${
+                  className={`flex w-full items-start gap-3 rounded-xl border py-2.5 pr-3 pl-3 text-left no-underline ${
                     on
-                      ? "border-line bg-surface shadow-[0_1px_2px_rgba(23,24,28,0.06)]"
+                      ? "border-line bg-surface shadow-[inset_3px_0_0_var(--color-accent),0_1px_2px_rgba(23,24,28,0.06)]"
                       : "border-transparent hover:bg-surface/60"
                   }`}
                 >
@@ -504,11 +507,11 @@ export function ReviewWorkspace({
                     className="mt-1.5 h-2 w-2 flex-none rounded-full"
                     style={{ background: d.accent }}
                   />
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="text-sm leading-[1.35] font-semibold text-ink">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="line-clamp-2 text-[13px] leading-[1.35] font-semibold text-ink">
                       {d.shortTitle}
                     </span>
-                    <span className="text-xs text-muted">
+                    <span className="truncate text-xs text-muted">
                       {d.source} · {d.age}
                     </span>
                   </span>
@@ -518,252 +521,46 @@ export function ReviewWorkspace({
             })}
           </section>
 
-          {/* Coluna 2 — preview */}
           {current && selected && (
-            <section
-              aria-label="Prévia do carrossel"
-              className="flex min-w-0 flex-col items-center gap-3 rounded-[18px] border border-line bg-surface p-3 md:gap-[18px] md:rounded-2xl md:p-6"
-            >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="min-w-0 truncate font-mono text-xs tracking-[0.06em] text-muted">
-                  {selected.variantLabel} · {totalSlides}{" "}
-                  {totalSlides === 1 ? "SLIDE" : "SLIDES"} · {selected.width}×
-                  {selected.height}
-                </span>
-                <div className="flex flex-none items-center gap-1">
-                  <label className="sr-only" htmlFor="review-style">
-                    Estilo visual
-                  </label>
-                  <select
-                    id="review-style"
-                    value={selected.style}
-                    disabled={!selected.editable || styleBusy || locked}
-                    title={
-                      selected.editable
-                        ? "Estilo visual do post"
-                        : "Só rascunhos pendentes trocam de estilo"
-                    }
-                    onChange={(e) =>
-                      void changeStyle(e.target.value as TemplateStyle)
-                    }
-                    className="mr-1 h-10 w-[128px] rounded-[9px] border border-line bg-surface px-2 text-[13px] font-medium text-ink disabled:opacity-60"
-                  >
-                    {TEMPLATE_STYLES.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                        {s.id === selected.defaultStyle ? " (padrão)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    aria-label="Slide anterior"
-                    disabled={slide <= 1}
-                    onClick={() => setSlide((s) => Math.max(1, s - 1))}
-                    className="flex h-10 w-10 items-center justify-center rounded-[9px] border border-line bg-surface text-ink-2 disabled:opacity-40"
-                  >
-                    <IconChevronLeft size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Próximo slide"
-                    disabled={slide >= totalSlides}
-                    onClick={() =>
-                      setSlide((s) => Math.min(totalSlides, s + 1))
-                    }
-                    className="flex h-10 w-10 items-center justify-center rounded-[9px] border border-line bg-surface text-ink-2 disabled:opacity-40"
-                  >
-                    <IconChevronRight size={16} />
-                  </button>
-                </div>
-              </div>
-
-              <StablePreview
-                src={`/api/drafts/${selected.id}/preview?slide=${slide}&s=${selected.style}&v=${previewVersion}`}
-                alt={`Slide ${slide} de ${totalSlides}: ${current.shortTitle}`}
-                width={selected.width}
-                height={selected.height}
-                className="w-full max-w-[400px]"
-              />
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setExportOpen(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-line-field bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-surface-2"
-              >
-                <IconDownload size={15} />
-                Exportar (PNG, PDF, SVG, PSD)
-              </button>
-
-              {/* Tira de slides (desktop) */}
-              <div className="hidden flex-wrap justify-center gap-2 md:flex">
-                {selected.slides.map((s) => {
-                  const on = s.index === slide;
-                  return (
-                    <button
-                      key={s.index}
-                      type="button"
-                      onClick={() => setSlide(s.index)}
-                      aria-label={`Ver slide ${s.index}: ${SLIDE_TYPE_LABEL[s.slideType]}`}
-                      aria-pressed={on}
-                      className="flex h-[90px] w-[72px] flex-col justify-between rounded-lg bg-post-bg p-2 text-left"
-                      style={
-                        on
-                          ? {
-                              outline: `2px solid ${selected.accent}`,
-                              outlineOffset: 2,
-                            }
-                          : undefined
-                      }
+            <div className="flex min-w-0 flex-col gap-4">
+              {/* Barra de decisão (tablet/desktop): fica no topo ao rolar */}
+              <div className="sticky top-0 z-10 hidden flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface/95 py-2.5 pr-2.5 pl-4 shadow-[0_4px_16px_rgba(23,24,28,0.06)] backdrop-blur md:flex">
+                <div className="flex min-w-0 flex-1 basis-[200px] flex-col gap-0.5">
+                  <span className="truncate text-[15px] font-bold text-ink">
+                    {current.shortTitle}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+                    <span>
+                      {current.source} · {current.age}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <a
+                      href={current.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium"
                     >
-                      <span className="font-mono text-[10px] text-[#7C879E]">
-                        {String(s.index).padStart(2, "0")}
-                      </span>
-                      <span className="font-mono text-[9px] tracking-[0.04em] text-[#EDF1FA]">
-                        {SLIDE_TYPE_LABEL[s.slideType]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Pontos de slide (celular) */}
-              <div className="flex justify-center gap-[5px] md:hidden">
-                {selected.slides.map((s) => (
-                  <button
-                    key={s.index}
-                    type="button"
-                    aria-label={`Ver slide ${s.index}`}
-                    aria-pressed={s.index === slide}
-                    onClick={() => setSlide(s.index)}
-                    className="flex h-6 w-4 items-center justify-center"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        s.index === slide ? "bg-ink" : "bg-line-field"
-                      }`}
-                    />
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex w-full items-center justify-between px-1 md:hidden">
-                <span className="text-[13px] text-muted">
-                  {current.source} · {current.age}
-                </span>
-                <ScoreBadge score={current.score} />
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDetails((v) => !v)}
-                aria-expanded={showDetails}
-                className="h-10 w-full rounded-[10px] border border-line bg-surface-2 text-[13px] font-medium text-ink md:hidden"
-              >
-                {showDetails ? "Esconder legenda" : "Ler legenda e detalhes"}
-              </button>
-            </section>
-          )}
-
-          {/* Coluna 3 — detalhes e ações */}
-          {current && (
-            <section
-              aria-label="Detalhes do rascunho"
-              className={`min-w-0 flex-col gap-3.5 md:col-start-2 md:flex xl:col-start-3 ${
-                showDetails ? "flex" : "hidden"
-              }`}
-            >
-              <div className="flex flex-col gap-3.5 rounded-2xl border border-line bg-surface p-5">
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-muted">
-                    Legenda
+                      matéria original
+                      <IconExternal size={12} />
+                    </a>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      {index + 1} de {items.length}
+                    </span>
                   </span>
-                  <p className="m-0 text-sm leading-[1.6] whitespace-pre-line text-ink">
-                    {current.caption}
-                  </p>
                 </div>
-                {current.hashtags.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {current.hashtags.map((t) => (
-                      <span
-                        key={t}
-                        className="rounded-md bg-accent-soft px-2 py-[3px] font-mono text-xs text-accent-ink"
-                      >
-                        #{t}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <a
-                  href={current.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[13px] font-medium"
-                >
-                  Abrir matéria original em {current.source}
-                  <IconExternal size={14} />
-                </a>
-              </div>
-
-              {selected && (
-                <CoverImagePanel
-                  key={selected.id}
-                  draftId={selected.id}
-                  editable={selected.editable && !locked}
-                  info={selected.image}
-                  onChanged={() => {
-                    setSlide(1);
-                    setPreviewVersion((v) => v + 1);
-                    startTransition(() => router.refresh());
-                  }}
+                <ScoreBadge score={current.score} big />
+                <ActionButtons
+                  className="ml-auto flex"
+                  busy={busy}
+                  locked={locked}
+                  canApprove={canApprove}
+                  canPublish={canPublish}
+                  onApprove={() => void act("approve")}
+                  onReject={() => setRejectOpen(true)}
+                  onPublish={() => void act("publish")}
+                  editHref={`/revisao/${current.id}/editar`}
                 />
-              )}
-
-              <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-muted">
-                    Verificações automáticas
-                  </span>
-                  <ScoreBadge score={current.score} big />
-                </div>
-                {selected?.checks ? (
-                  <>
-                    {selected.checks.map((c) => (
-                      <div
-                        key={c.key}
-                        className="flex items-start gap-2.5 text-[13px] leading-[1.45]"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-xs font-bold ${CHECK_ICON[c.state][1]}`}
-                        >
-                          {CHECK_ICON[c.state][0]}
-                        </span>
-                        <span>
-                          <strong className="font-semibold">{c.label}</strong>{" "}
-                          <span className="text-muted">— {c.note}</span>
-                          <span className="sr-only">
-                            {c.state === "ok"
-                              ? " (ok)"
-                              : c.state === "warn"
-                                ? " (atenção)"
-                                : " (falhou)"}
-                          </span>
-                        </span>
-                      </div>
-                    ))}
-                    {selected.attempts && selected.attempts > 1 && (
-                      <p className="m-0 text-xs text-muted">
-                        Gerado em {selected.attempts} tentativas — esta é a
-                        melhor.
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="m-0 text-[13px] text-muted">
-                    Sem verificações registradas — rascunho gerado antes da nota
-                    de qualidade ser salva.
-                  </p>
-                )}
               </div>
 
               {error && (
@@ -775,18 +572,188 @@ export function ReviewWorkspace({
                 </p>
               )}
 
-              <ActionButtons
-                className="hidden md:grid"
-                busy={busy}
-                locked={locked}
-                canApprove={canApprove}
-                canPublish={canPublish}
-                onApprove={() => void act("approve")}
-                onReject={() => setRejectOpen(true)}
-                onPublish={() => void act("publish")}
-                editHref={`/revisao/${current.id}/editar`}
-              />
-            </section>
+              <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
+                {/* Prévia */}
+                <section
+                  aria-label="Prévia do carrossel"
+                  className="flex min-w-0 flex-col items-center gap-3 rounded-[18px] border border-line bg-surface p-3 md:gap-4 md:rounded-2xl md:p-5 xl:sticky xl:top-[92px]"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-mono text-xs tracking-[0.06em] text-muted">
+                      {selected.variantLabel} · {slide}/{totalSlides}
+                      <span className="hidden sm:inline">
+                        {" "}
+                        · {selected.width}×{selected.height}
+                      </span>
+                    </span>
+                    <div className="flex flex-none items-center gap-1.5">
+                      <label className="sr-only" htmlFor="review-style">
+                        Estilo visual
+                      </label>
+                      <select
+                        id="review-style"
+                        value={selected.style}
+                        disabled={!selected.editable || styleBusy || locked}
+                        title={
+                          selected.editable
+                            ? "Estilo visual do post"
+                            : "Só rascunhos pendentes trocam de estilo"
+                        }
+                        onChange={(e) =>
+                          void changeStyle(e.target.value as TemplateStyle)
+                        }
+                        className="h-10 w-[128px] rounded-[9px] border border-line bg-surface px-2 text-[13px] font-medium text-ink disabled:opacity-60"
+                      >
+                        {TEMPLATE_STYLES.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                            {s.id === selected.defaultStyle ? " (padrão)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label="Exportar (PNG, PDF, SVG, PSD)"
+                        title="Exportar (PNG, PDF, SVG, PSD)"
+                        onClick={() => setExportOpen(true)}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-[9px] border border-line bg-surface px-2.5 text-[13px] font-medium text-ink hover:bg-surface-2"
+                      >
+                        <IconDownload size={15} />
+                        <span className="hidden sm:inline">Exportar</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex w-full items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      aria-label="Slide anterior"
+                      disabled={slide <= 1}
+                      onClick={() => setSlide((s) => Math.max(1, s - 1))}
+                      className="hidden h-10 w-10 flex-none items-center justify-center rounded-full border border-line bg-surface text-ink-2 disabled:opacity-30 sm:flex"
+                    >
+                      <IconChevronLeft size={16} />
+                    </button>
+                    <StablePreview
+                      src={`/api/drafts/${selected.id}/preview?slide=${slide}&s=${selected.style}&v=${previewVersion}`}
+                      alt={`Slide ${slide} de ${totalSlides}: ${current.shortTitle}`}
+                      width={selected.width}
+                      height={selected.height}
+                      className="w-full max-w-[380px] min-w-0"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Próximo slide"
+                      disabled={slide >= totalSlides}
+                      onClick={() =>
+                        setSlide((s) => Math.min(totalSlides, s + 1))
+                      }
+                      className="hidden h-10 w-10 flex-none items-center justify-center rounded-full border border-line bg-surface text-ink-2 disabled:opacity-30 sm:flex"
+                    >
+                      <IconChevronRight size={16} />
+                    </button>
+                  </div>
+
+                  {/* Tira de slides (tablet/desktop) */}
+                  <div className="hidden flex-wrap justify-center gap-1.5 md:flex">
+                    {selected.slides.map((s) => {
+                      const on = s.index === slide;
+                      return (
+                        <button
+                          key={s.index}
+                          type="button"
+                          onClick={() => setSlide(s.index)}
+                          aria-label={`Ver slide ${s.index}: ${SLIDE_TYPE_LABEL[s.slideType]}`}
+                          aria-pressed={on}
+                          className="flex h-[68px] w-[56px] flex-col justify-between rounded-lg bg-post-bg p-1.5 text-left"
+                          style={
+                            on
+                              ? {
+                                  outline: `2px solid ${selected.accent}`,
+                                  outlineOffset: 2,
+                                }
+                              : undefined
+                          }
+                        >
+                          <span className="font-mono text-[10px] text-[#7C879E]">
+                            {String(s.index).padStart(2, "0")}
+                          </span>
+                          <span className="truncate font-mono text-[8px] tracking-[0.04em] text-[#EDF1FA]">
+                            {SLIDE_TYPE_LABEL[s.slideType]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Celular: setas grandes + pontos */}
+                  <div className="flex w-full items-center justify-between gap-2 sm:hidden">
+                    <button
+                      type="button"
+                      aria-label="Slide anterior"
+                      disabled={slide <= 1}
+                      onClick={() => setSlide((s) => Math.max(1, s - 1))}
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink-2 disabled:opacity-30"
+                    >
+                      <IconChevronLeft size={16} />
+                    </button>
+                    <div className="flex flex-wrap justify-center gap-[3px]">
+                      {selected.slides.map((s) => (
+                        <button
+                          key={s.index}
+                          type="button"
+                          aria-label={`Ver slide ${s.index}`}
+                          aria-pressed={s.index === slide}
+                          onClick={() => setSlide(s.index)}
+                          className="flex h-6 w-4 items-center justify-center"
+                        >
+                          <span
+                            className={`h-1.5 rounded-full ${
+                              s.index === slide
+                                ? "w-3.5 bg-ink"
+                                : "w-1.5 bg-line-field"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Próximo slide"
+                      disabled={slide >= totalSlides}
+                      onClick={() =>
+                        setSlide((s) => Math.min(totalSlides, s + 1))
+                      }
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink-2 disabled:opacity-30"
+                    >
+                      <IconChevronRight size={16} />
+                    </button>
+                  </div>
+
+                  <div className="flex w-full items-center justify-between gap-2 px-1 md:hidden">
+                    <span className="min-w-0 truncate text-[13px] text-muted">
+                      {current.source} · {current.age}
+                    </span>
+                    <ScoreBadge score={current.score} />
+                  </div>
+                </section>
+
+                {/* Detalhes em abas: Legenda | Imagens | Verificações */}
+                <DetailsPanel
+                  panel={panel}
+                  onPanel={setPanel}
+                  current={current}
+                  selected={selected}
+                  locked={locked}
+                  onImageChanged={() => {
+                    setSlide(1);
+                    setPreviewVersion((v) => v + 1);
+                    startTransition(() => router.refresh());
+                  }}
+                />
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -843,7 +810,7 @@ ${current.hashtags.map((h) => `#${h}`).join(" ")}
  * "Aprovar" por "Exportando…" alterava as larguras e os botões pulavam de
  * linha/posição logo depois do clique.
  *
- * Desktop: [ação principal — largura total] / [Editar | Descartar].
+ * Tablet/desktop (barra de decisão): [Descartar | Editar | ação principal].
  * Celular: [Descartar | Editar | ação principal], colunas fixas.
  */
 function ActionButtons({
@@ -870,7 +837,9 @@ function ActionButtons({
   onPublish: () => void;
   editHref: string;
 }) {
-  const h = mobile ? "h-[52px] rounded-[14px] text-[15px]" : "h-12 rounded-xl";
+  const h = mobile
+    ? "h-[52px] rounded-[14px] text-[15px]"
+    : "h-11 rounded-xl px-3.5";
 
   const primary = canApprove ? (
     <button
@@ -878,15 +847,19 @@ function ActionButtons({
       disabled={locked}
       onClick={onApprove}
       className={`${h} flex items-center justify-center gap-2 border-0 bg-approve text-sm font-semibold text-white disabled:opacity-60 ${
-        mobile ? "" : "col-span-2"
+        mobile ? "" : "px-4"
       }`}
     >
       <BusyLabel
         busy={busy === "approve"}
-        label={mobile ? "Aprovar" : "Aprovar e exportar"}
+        label="Aprovar"
         busyLabel="Exportando…"
       />
-      {!mobile && <Kbd tone="light">A</Kbd>}
+      {!mobile && (
+        <span className="hidden xl:inline">
+          <Kbd tone="light">A</Kbd>
+        </span>
+      )}
     </button>
   ) : canPublish ? (
     <button
@@ -894,7 +867,7 @@ function ActionButtons({
       disabled={locked}
       onClick={onPublish}
       className={`${h} flex items-center justify-center gap-2 border-0 bg-accent text-sm font-semibold text-white disabled:opacity-60 ${
-        mobile ? "" : "col-span-2"
+        mobile ? "" : "px-4"
       }`}
     >
       <BusyLabel
@@ -916,7 +889,11 @@ function ActionButtons({
       }`}
     >
       {mobile ? <IconEdit size={18} /> : "Editar"}
-      {!mobile && <Kbd>E</Kbd>}
+      {!mobile && (
+        <span className="hidden xl:inline">
+          <Kbd>E</Kbd>
+        </span>
+      )}
     </Link>
   ) : null;
 
@@ -925,16 +902,18 @@ function ActionButtons({
       type="button"
       disabled={locked}
       onClick={onReject}
-      className={`${h} flex items-center justify-center gap-2 border border-discard-line bg-surface text-sm font-semibold text-discard disabled:opacity-50 ${
-        !mobile && !edit ? "col-span-2" : ""
-      }`}
+      className={`${h} flex items-center justify-center gap-2 border border-discard-line bg-surface text-sm font-semibold text-discard disabled:opacity-50`}
     >
       <BusyLabel
         busy={busy === "reject"}
         label="Descartar"
         busyLabel="Descartando…"
       />
-      {!mobile && <Kbd tone="discard">R</Kbd>}
+      {!mobile && (
+        <span className="hidden xl:inline">
+          <Kbd tone="discard">R</Kbd>
+        </span>
+      )}
     </button>
   );
 
@@ -951,11 +930,223 @@ function ActionButtons({
       </div>
     );
   }
+  // Barra de decisão: [Descartar] [Editar] [ação principal], larguras fixas.
   return (
-    <div className={`${className} grid-cols-2 gap-2`}>
-      {primary}
-      {edit}
+    <div className={`${className} flex-none items-center gap-2`}>
       {reject}
+      {edit}
+      {primary}
     </div>
+  );
+}
+
+/** Resumo das verificações: só o que pede atenção fica aberto. */
+function ChecksList({ selected }: { selected: SelectedDraft }) {
+  if (!selected.checks) {
+    return (
+      <p className="m-0 text-[13px] text-muted">
+        Sem verificações registradas — rascunho gerado antes da nota de
+        qualidade ser salva.
+      </p>
+    );
+  }
+  const issues = selected.checks.filter((c) => c.state !== "ok");
+  const ok = selected.checks.filter((c) => c.state === "ok");
+  const row = (c: QualityCheck) => (
+    <li
+      key={c.key}
+      className="flex items-start gap-2.5 text-[13px] leading-[1.45]"
+    >
+      <span
+        aria-hidden="true"
+        className={`flex h-5 w-5 flex-none items-center justify-center rounded-md text-xs font-bold ${CHECK_ICON[c.state][1]}`}
+      >
+        {CHECK_ICON[c.state][0]}
+      </span>
+      <span>
+        <strong className="font-semibold">{c.label}</strong>{" "}
+        <span className="text-muted">— {c.note}</span>
+        <span className="sr-only">
+          {c.state === "ok"
+            ? " (ok)"
+            : c.state === "warn"
+              ? " (atenção)"
+              : " (falhou)"}
+        </span>
+      </span>
+    </li>
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      {issues.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+          {issues.map(row)}
+        </ul>
+      ) : (
+        <p className="m-0 rounded-xl bg-approve-soft px-3 py-2.5 text-[13px] font-medium text-approve-ink">
+          Tudo certo — nenhuma verificação pediu atenção.
+        </p>
+      )}
+      {ok.length > 0 && (
+        <details className="group rounded-xl border border-line-soft px-3 py-2">
+          <summary className="cursor-pointer text-[13px] font-medium text-ink-2">
+            {ok.length} {ok.length === 1 ? "verificação OK" : "verificações OK"}{" "}
+            <span className="text-muted group-open:hidden">— ver todas</span>
+          </summary>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 pt-2.5">
+            {ok.map(row)}
+          </ul>
+        </details>
+      )}
+      {selected.attempts && selected.attempts > 1 && (
+        <p className="m-0 text-xs text-muted">
+          Gerado em {selected.attempts} tentativas — esta é a melhor.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Detalhes do rascunho em abas (Revisão v3): legenda, imagens e
+ * verificações. Substitui a coluna longa que empurrava as ações para baixo.
+ */
+function DetailsPanel({
+  panel,
+  onPanel,
+  current,
+  selected,
+  locked,
+  onImageChanged,
+}: {
+  panel: Panel;
+  onPanel: (p: Panel) => void;
+  current: ReviewItem;
+  selected: SelectedDraft;
+  locked: boolean;
+  onImageChanged: () => void;
+}) {
+  const issues = selected.checks?.filter((c) => c.state !== "ok").length ?? 0;
+  const imageAlert =
+    selected.image.url !== null &&
+    selected.image.origin !== "stock" &&
+    selected.image.origin !== "generated";
+  const imageCount =
+    (selected.image.url ? 1 : 0) + selected.image.gallery.length;
+
+  const tabs: { key: Panel; label: string; badge?: React.ReactNode }[] = [
+    { key: "legenda", label: "Legenda" },
+    {
+      key: "imagens",
+      label: "Imagens",
+      badge: imageAlert ? (
+        <span className="font-bold text-discard">!</span>
+      ) : imageCount > 0 ? (
+        <span className="text-muted">{imageCount}</span>
+      ) : undefined,
+    },
+    {
+      key: "checks",
+      label: "Verificações",
+      badge:
+        issues > 0 ? (
+          <span className="text-warn-ink">{issues} !</span>
+        ) : undefined,
+    },
+  ];
+
+  return (
+    <section
+      aria-label="Detalhes do rascunho"
+      className="min-w-0 overflow-hidden rounded-[18px] border border-line bg-surface md:rounded-2xl"
+    >
+      <div
+        role="tablist"
+        aria-label="Detalhes"
+        className="flex border-b border-line px-1.5"
+      >
+        {tabs.map((t) => {
+          const on = t.key === panel;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              id={`review-tab-${t.key}`}
+              aria-selected={on}
+              aria-controls={`review-panel-${t.key}`}
+              onClick={() => onPanel(t.key)}
+              className={`-mb-px flex h-12 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 text-[13px] sm:flex-none sm:px-3 ${
+                on
+                  ? "border-accent font-semibold text-ink"
+                  : "border-transparent font-medium text-ink-2 hover:text-ink"
+              }`}
+            >
+              {t.label}
+              {t.badge && (
+                <span className="font-mono text-[11px]">{t.badge}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`review-panel-${panel}`}
+        aria-labelledby={`review-tab-${panel}`}
+        className="p-4 md:p-5"
+      >
+        {panel === "legenda" && (
+          <div className="flex flex-col gap-3.5">
+            <p className="m-0 text-sm leading-[1.6] whitespace-pre-line text-ink">
+              {current.caption}
+            </p>
+            {current.hashtags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {current.hashtags.map((t) => (
+                  <span
+                    key={t}
+                    className="rounded-md bg-accent-soft px-2 py-[3px] font-mono text-xs text-accent-ink"
+                  >
+                    #{t}
+                  </span>
+                ))}
+              </div>
+            )}
+            <a
+              href={current.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium md:hidden"
+            >
+              Abrir matéria original em {current.source}
+              <IconExternal size={14} />
+            </a>
+          </div>
+        )}
+        {panel === "imagens" && (
+          <CoverImagePanel
+            key={selected.id}
+            bare
+            draftId={selected.id}
+            editable={selected.editable && !locked}
+            info={selected.image}
+            onChanged={onImageChanged}
+          />
+        )}
+        {panel === "checks" && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-muted">
+                Verificações automáticas
+              </span>
+              <ScoreBadge score={current.score} big />
+            </div>
+            <ChecksList selected={selected} />
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

@@ -60,6 +60,7 @@ export function CoverImagePanel({
   info,
   onChanged,
   embedded = false,
+  bare = false,
 }: {
   draftId: string;
   editable: boolean;
@@ -67,6 +68,8 @@ export function CoverImagePanel({
   onChanged: () => void;
   /** Dentro de outro cartão (editor): sem moldura própria, só um divisor. */
   embedded?: boolean;
+  /** Dentro de uma aba (Revisão): sem moldura nem divisor. */
+  bare?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -134,9 +137,11 @@ export function CoverImagePanel({
   return (
     <div
       className={
-        embedded
-          ? "flex flex-col gap-2.5 border-t border-line-soft pt-4"
-          : "flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-5"
+        bare
+          ? "flex flex-col gap-3"
+          : embedded
+            ? "flex flex-col gap-2.5 border-t border-line-soft pt-4"
+            : "flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-5"
       }
     >
       <div className="flex items-center justify-between gap-2">
@@ -194,25 +199,28 @@ export function CoverImagePanel({
       )}
 
       {editable && (
-        <div className="flex flex-col gap-2 border-t border-line-soft pt-2.5">
-          <span className="text-[13px] font-medium text-ink">
-            Nova imagem para a capa{" "}
-            <span className="font-normal text-muted">
-              — própria, nunca a foto do portal
-            </span>
-          </span>
-          <NewImageRequest
-            draftId={draftId}
-            target="cover"
-            placeholder="Descreva a imagem (opcional) — ex.: celular com feed de notícias"
-            onDone={() => onChanged()}
-          />
-          {error && !open && (
-            <p role="alert" className="m-0 w-full text-[13px] text-discard">
-              {error}
-            </p>
-          )}
-        </div>
+        <details
+          className="group rounded-xl border border-line-soft px-3 py-2"
+          open={isThirdParty(info) || undefined}
+        >
+          <summary className="flex min-h-8 cursor-pointer items-center text-[13px] font-medium text-ink">
+            Pedir imagem nova para a capa
+            <span className="ml-1 font-normal text-muted">— banco ou IA</span>
+          </summary>
+          <div className="pt-2">
+            <NewImageRequest
+              draftId={draftId}
+              target="cover"
+              placeholder="Descreva a imagem (opcional) — ex.: celular com feed de notícias"
+              onDone={() => onChanged()}
+            />
+          </div>
+        </details>
+      )}
+      {error && !open && (
+        <p role="alert" className="m-0 w-full text-[13px] text-discard">
+          {error}
+        </p>
       )}
 
       {info.gallery.length > 0 && (
@@ -241,7 +249,7 @@ export function CoverImagePanel({
             )}
           </div>
           <ul
-            className={`m-0 flex list-none gap-2 p-0 ${info.supportOff ? "opacity-40" : ""}`}
+            className={`m-0 flex list-none flex-wrap gap-2 p-0 ${info.supportOff ? "opacity-40" : ""}`}
           >
             {info.gallery.map((g) => (
               <li
