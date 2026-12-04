@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { HttpArticleExtractor } from "@/services/enrichment/article-extractor";
 import { getDraftImageContext } from "@/services/storage/draft-store";
 import { saveNewsItemImage } from "@/services/storage/news-item-store";
 import type { DraftImageDeps } from "./draft-image";
@@ -156,18 +155,19 @@ export function buildImageSelector(): ImageSelector {
   return (item) => selectPostImage(item, judge ? { judge } : {});
 }
 
-/** Composição default da troca manual de foto (Revisão — DEC-034). */
+/**
+ * Composição default da troca manual de foto (Revisão — DEC-034/045). A Revisão
+ * só trabalha com imagem PRÓPRIA: o "buscar nova" usa a IA local quando
+ * IMAGE_SOURCE=generated e o banco de imagens em todos os outros casos
+ * (inclusive IMAGE_SOURCE=news, que vale só para a esteira automática).
+ */
 export function buildDraftImageDeps(): DraftImageDeps {
-  const extractor = new HttpArticleExtractor();
   return {
     load: getDraftImageContext,
-    pageCandidates: async (url) =>
-      (await extractor.extractPage(url))?.imageCandidates ?? [],
     save: saveNewsItemImage,
-    ...(env.IMAGE_SOURCE === "generated"
-      ? { generate: buildGeneratedSelector() }
-      : env.IMAGE_SOURCE === "stock"
-        ? { generate: buildStockSelector({ shuffle: true }) }
-        : {}),
+    generate:
+      env.IMAGE_SOURCE === "generated"
+        ? buildGeneratedSelector()
+        : buildStockSelector({ shuffle: true }),
   };
 }

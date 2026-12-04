@@ -12,7 +12,13 @@ type Option = PostImageChoice & { current: boolean };
 interface OptionsResponse {
   current: string | null;
   options: Option[];
-  rejected: { url: string; reason: string }[];
+}
+
+/** Capa que não é imagem própria (foto do portal/feed): de terceiros. */
+function isThirdParty(info: CoverImageInfo): boolean {
+  return (
+    info.url !== null && info.origin !== "stock" && info.origin !== "generated"
+  );
 }
 
 const FORMAT_LABEL = { jpeg: "JPEG", png: "PNG", gif: "GIF" } as const;
@@ -62,7 +68,6 @@ export function CoverImagePanel({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [data, setData] = useState<OptionsResponse | null>(null);
-  const [customUrl, setCustomUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showRejected, setShowRejected] = useState(false);
   const [supportBusy, setSupportBusy] = useState(false);
@@ -110,7 +115,7 @@ export function CoverImagePanel({
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Falha ao buscar as fotos.",
+        err instanceof Error ? err.message : "Falha ao buscar as imagens.",
       );
     } finally {
       setLoading(false);
@@ -126,7 +131,6 @@ export function CoverImagePanel({
         body: { url },
       });
       setOpen(false);
-      setCustomUrl("");
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao salvar a foto.");
@@ -169,9 +173,16 @@ export function CoverImagePanel({
                 Rascunho anterior à verificação de imagem — confira se combina.
               </span>
             )}
-            {info.judgeReason && !info.manual && (
+            {info.credit && <span className="text-muted">{info.credit}</span>}
+            {info.judgeReason && !info.manual && !info.credit && (
               <span className="text-muted">
                 Juiz visual: {info.judgeReason}
+              </span>
+            )}
+            {isThirdParty(info) && (
+              <span role="alert" className="font-medium text-discard">
+                Foto de terceiros (do portal da notícia) — troque por uma imagem
+                própria antes de aprovar.
               </span>
             )}
           </div>
@@ -288,8 +299,8 @@ export function CoverImagePanel({
       <Dialog
         open={open}
         onClose={() => (busy ? undefined : setOpen(false))}
-        title="Trocar a foto da capa"
-        description="Fotos da matéria que passaram na verificação técnica (JPEG/PNG, resolução e proporção). A nota é só uma sugestão — a escolha é sua."
+        title="Trocar a imagem da capa"
+        description="Imagens próprias deste rascunho: fotos de banco com licença de uso e ilustrações geradas. Fotos do portal da notícia não são oferecidas, por direito de imagem."
         maxWidth={680}
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -324,8 +335,8 @@ export function CoverImagePanel({
           )}
           {data && data.options.length === 0 && (
             <p className="m-0 text-sm text-muted">
-              Nenhuma foto da matéria passou na verificação. Cole o link de uma
-              imagem abaixo ou fique sem foto.
+              Este rascunho não tem outra imagem própria. Use “Buscar nova
+              imagem” para trazer mais opções, ou fique sem foto.
             </p>
           )}
           {data && data.options.length > 0 && (
@@ -336,7 +347,7 @@ export function CoverImagePanel({
                     type="button"
                     disabled={busy || o.current}
                     onClick={() => void choose(o.url)}
-                    aria-label={`Usar foto ${o.width}×${o.height}, nota ${o.score}${o.current ? " (atual)" : ""}`}
+                    aria-label={`Usar imagem ${o.width}×${o.height}${o.current ? " (atual)" : ""}`}
                     className={`flex w-full flex-col overflow-hidden rounded-xl border text-left disabled:cursor-default ${
                       o.current
                         ? "border-ink ring-2 ring-ink/20"
@@ -352,13 +363,16 @@ export function CoverImagePanel({
                           ? "Salvando…"
                           : o.current
                             ? "Atual"
-                            : `Nota ${o.score}`}
+                            : "Usar esta"}
                       </span>
                       <span className="text-muted">
                         {FORMAT_LABEL[o.format]} · {o.width}×{o.height}
                       </span>
-                      <span className="truncate text-muted">
-                        {IMAGE_ORIGIN_LABEL[o.origin]}
+                      <span
+                        className="truncate text-muted"
+                        title={o.credit ?? IMAGE_ORIGIN_LABEL[o.origin]}
+                      >
+                        {o.credit ?? IMAGE_ORIGIN_LABEL[o.origin]}
                       </span>
                     </span>
                   </button>
@@ -366,44 +380,6 @@ export function CoverImagePanel({
               ))}
             </ul>
           )}
-
-          <form
-            className="flex flex-col gap-1.5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (customUrl.trim()) void choose(customUrl.trim());
-            }}
-          >
-            <label
-              htmlFor="cover-image-url"
-              className="text-xs font-semibold text-muted"
-            >
-              Ou cole o link de uma imagem (JPEG ou PNG)
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="cover-image-url"
-                type="url"
-                inputMode="url"
-                placeholder="https://…/foto.jpg"
-                value={customUrl}
-                disabled={busy}
-                onChange={(e) => setCustomUrl(e.target.value)}
-                className="h-10 min-w-0 flex-1 rounded-[10px] border border-line-field bg-surface px-3 text-sm text-ink"
-              />
-              <button
-                type="submit"
-                disabled={busy || !customUrl.trim()}
-                className="h-10 flex-none rounded-[10px] bg-ink px-3.5 text-[13px] font-medium text-surface disabled:opacity-50"
-              >
-                <BusyLabel
-                  busy={saving !== null && saving === customUrl.trim()}
-                  label="Usar"
-                  busyLabel="Conferindo…"
-                />
-              </button>
-            </div>
-          </form>
 
           {error && (
             <p

@@ -10,7 +10,7 @@ import {
   setDraftSupportPhotos,
 } from "@/services/imagery";
 
-/** Fotos válidas da matéria para trocar a capa (DEC-034). Relê a página. */
+/** Imagens PRÓPRIAS do rascunho para trocar a capa (DEC-045) — nunca fotos do portal. */
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
@@ -25,11 +25,12 @@ export async function GET(
 }
 
 const putSchema = z.union([
-  z.object({ url: z.string().trim().url().max(2048).nullable() }),
+  // Só aceita imagens próprias do rascunho (validado no serviço); `null` remove a foto.
+  z.object({ url: z.string().trim().max(2048).nullable() }),
   z.object({ support: z.boolean() }),
 ]);
 
-/** Gera uma nova ilustração por IA (DEC-042). Pode levar de 1 a 2 minutos. */
+/** Busca uma nova imagem própria (banco de imagens ou IA). Pode levar até 2 minutos. */
 export async function POST(
   _request: Request,
   context: { params: Promise<{ id: string }> },
@@ -43,7 +44,7 @@ export async function POST(
   }
 }
 
-/** Define (`url`) ou remove (`null`) a foto da capa — revalida no servidor. */
+/** Define a capa entre as imagens próprias (`url`) ou remove a foto (`null`). */
 export async function PUT(
   request: Request,
   context: { params: Promise<{ id: string }> },
