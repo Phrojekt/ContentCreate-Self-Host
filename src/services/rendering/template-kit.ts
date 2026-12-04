@@ -42,12 +42,24 @@ export const VARIANT_LABEL: Partial<Record<TemplateVariant, string>> = {
 /** Zero-padding do contador de slides (`01/06`) e do índice na margem. */
 export const pad2 = (n: number): string => String(n).padStart(2, "0");
 
-/** Normaliza espaços e trunca com reticências (robustez de layout). */
+/**
+ * Normaliza espaços e, só se passar de `max`, encurta SEM cortar palavra:
+ * prefere terminar na última frase completa; senão, na última palavra + "…".
+ * (Antes cortava no meio da palavra — "texto pela metade".)
+ */
 export function clampText(value: string, max: number): string {
   const normalized = value.trim().replace(/\s+/g, " ");
-  return normalized.length > max
-    ? `${normalized.slice(0, max - 1).trimEnd()}…`
-    : normalized;
+  if (normalized.length <= max) return normalized;
+  const head = normalized.slice(0, max);
+  const sentenceEnd = Math.max(
+    head.lastIndexOf(". "),
+    head.lastIndexOf("! "),
+    head.lastIndexOf("? "),
+  );
+  if (sentenceEnd >= max * 0.55) return head.slice(0, sentenceEnd + 1);
+  const space = head.slice(0, max - 1).lastIndexOf(" ");
+  const cut = space > max * 0.5 ? head.slice(0, space) : head.slice(0, max - 1);
+  return `${cut.replace(/[\s,;:–—-]+$/, "")}…`;
 }
 
 /** Atalho para nós span com texto. */
@@ -129,36 +141,136 @@ export interface FittedSlideText {
   leadSize: number;
   bodyText: string;
   bodySize: number;
+  /** O texto não cabe junto da foto de apoio: o slide deve sair sem ela. */
+  dropPhoto?: boolean;
+}
+
+/** Largura média de um caractere em relação ao corpo da fonte (Inter, PT-BR). */
+const CHAR_W_BODY = 0.54;
+const CHAR_W_LEAD = 0.58; // negrito/display é mais largo
+
+/** Linhas que um texto ocupa numa largura, quebrando por palavra (estimativa). */
+export function estimateLines(
+  value: string,
+  fontSize: number,
+  width: number,
+  charWidth = CHAR_W_BODY,
+): number {
+  const perLine = Math.max(8, Math.floor(width / (fontSize * charWidth)));
+  let lines = 1;
+  let used = 0;
+  for (const word of value.split(/\s+/).filter(Boolean)) {
+    const len = word.length;
+    if (used === 0) used = len;
+    else if (used + 1 + len <= perLine) used += 1 + len;
+    else {
+      lines++;
+      used = len;
+    }
+  }
+  return value.trim() ? lines : 0;
+}
+
+/** Altura útil (px) do bloco gancho + parágrafo, já sem cabeçalho e rodapé. */
+/** Abaixo deste corpo de texto, a foto de apoio sai para o texto respirar. */
+const MIN_SIZE_WITH_PHOTO = 31;
+
+const TEXT_BLOCK_HEIGHT: Record<PostFormat, number> = {
+  square: 500,
+  portrait: 780,
+};
+
+export interface FitSlideOptions {
+  /** Com foto de apoio (DEC-037): a faixa da foto sai da altura útil. */
+  withPhoto?: boolean;
+  format?: PostFormat;
+  /** Largura do miolo em px. */
+  width?: number;
+  /** Escala tipográfica do estilo (`textScale`). */
+  scale?: number;
 }
 
 /**
- * Ajusta o gancho (`lead`) + parágrafo (`body`) do slide de corpo ao espaço.
- * As duas fontes encolhem juntas conforme o texto cresce (o conjunto precisa
- * caber sem overflow); o gancho fica sempre maior que o parágrafo, dando
- * hierarquia. Textos absurdos são truncados com reticências (robustez).
+ * Ajusta gancho + parágrafo ao ESPAÇO REAL do slide (não a um teto fixo de
+ * caracteres): testa tamanhos de fonte do maior para o menor e fica com o
+ * maior em que o conjunto cabe. Só se nem o menor couber, o parágrafo perde
+ * as últimas FRASES inteiras — nunca corta palavra no meio.
  */
 export function fitSlideText(
   lead: string,
   body: string,
-  /** Com foto de apoio (DEC-037): menos espaço → texto mais enxuto e menor. */
-  withPhoto = false,
+  options: FitSlideOptions | boolean = {},
 ): FittedSlideText {
-  const leadText = clampText(lead, 70);
-  const bodyText = clampText(body, withPhoto ? 250 : 360);
+  const o: FitSlideOptions =
+    typeof options === "boolean" ? { withPhoto: options } : options;
+  const format = o.format ?? "square";
+  const width = o.width ?? 920;
+  const scale = o.scale ?? 1;
+  const height =
+    TEXT_BLOCK_HEIGHT[format] -
+    (o.withPhoto ? SUPPORT_PHOTO_HEIGHT[format] + 20 : 0);
 
-  const combined = leadText.length + bodyText.length;
-  let bodySize: number;
-  if (combined <= 130) bodySize = 52;
-  else if (combined <= 220) bodySize = 46;
-  else if (combined <= 320) bodySize = 39;
-  else bodySize = 33;
-  if (withPhoto) bodySize = Math.round(bodySize * 0.74);
+  const leadText = clampText(lead, 240);
+  let bodyText = body.trim().replace(/\s+/g, " ");
 
+  const measure = (bodySize: number, b: string) => {
+    const leadSize = Math.round(
+      bodySize * (leadText.length > 50 ? 1.12 : 1.28),
+    );
+    const leadH = leadText
+      ? estimateLines(leadText, leadSize * scale, width, CHAR_W_LEAD) *
+          leadSize *
+          scale *
+          1.2 +
+        24
+      : 0;
+    const bodyH =
+      estimateLines(b, bodySize * scale, width) * bodySize * scale * 1.5;
+    return { leadSize, fits: leadH + bodyH <= height };
+  };
+
+  const sizes = [52, 48, 44, 40, 37, 34, 31, 29, 27, 25];
+  for (const size of sizes) {
+    const m = measure(size, bodyText);
+    if (m.fits) {
+      // Com foto, letra miúda não vale a foto: o slide sai sem ela.
+      if (o.withPhoto && size < MIN_SIZE_WITH_PHOTO) {
+        return {
+          ...fitSlideText(lead, body, { ...o, withPhoto: false }),
+          dropPhoto: true,
+        };
+      }
+      return {
+        leadText,
+        leadSize: Math.round(m.leadSize * scale),
+        bodyText,
+        bodySize: Math.round(size * scale),
+      };
+    }
+  }
+  if (o.withPhoto) {
+    return {
+      ...fitSlideText(lead, body, { ...o, withPhoto: false }),
+      dropPhoto: true,
+    };
+  }
+  // Nem a menor fonte comporta: tira frases inteiras do fim até caber.
+  const min = sizes[sizes.length - 1]!;
+  const sentences = bodyText.match(/[^.!?]+[.!?]+["”)]?|\S[^.!?]*$/g) ?? [
+    bodyText,
+  ];
+  while (sentences.length > 1 && !measure(min, bodyText).fits) {
+    sentences.pop();
+    bodyText = sentences.join(" ").trim();
+  }
+  if (!measure(min, bodyText).fits) {
+    bodyText = clampText(bodyText, Math.floor(bodyText.length * 0.8));
+  }
   return {
     leadText,
-    leadSize: Math.round(bodySize * 1.28),
+    leadSize: Math.round(measure(min, bodyText).leadSize * scale),
     bodyText,
-    bodySize,
+    bodySize: Math.round(min * scale),
   };
 }
 

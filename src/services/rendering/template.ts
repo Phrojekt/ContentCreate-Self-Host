@@ -362,15 +362,15 @@ function buildTerminalTemplate(
       archetype === "context" && data.supportImageUrl
         ? data.supportImageUrl
         : undefined;
-    const { leadText, leadSize, bodyText, bodySize } = fitSlideText(
+    const { leadText, leadSize, bodyText, bodySize, dropPhoto } = fitSlideText(
       data.lead ?? "",
       data.body ?? "",
-      Boolean(photo),
+      { withPhoto: Boolean(photo), format, width: width - 160 - 46 - 28 },
     );
 
     const textChildren: TemplateNode[] = [];
     // Foto de apoio (DEC-037): largura do miolo menos régua do índice e gap.
-    if (photo) {
+    if (photo && !dropPhoto) {
       textChildren.push(supportPhoto(photo, width - 160 - 46 - 28, format));
     }
     const eyebrow =

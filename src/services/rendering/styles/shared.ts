@@ -285,11 +285,18 @@ export function archetypeBody(
     archetype === "context" && data.supportImageUrl
       ? data.supportImageUrl
       : undefined;
-  const fitted = fitSlideText(data.lead ?? "", data.body ?? "", Boolean(photo));
-  const leadSize = Math.round(fitted.leadSize * o.textScale);
-  const bodySize = Math.round(fitted.bodySize * o.textScale);
+  const fitted = fitSlideText(data.lead ?? "", data.body ?? "", {
+    withPhoto: Boolean(photo),
+    format,
+    width: o.innerWidth,
+    scale: o.textScale,
+  });
+  const leadSize = fitted.leadSize;
+  const bodySize = fitted.bodySize;
   const children: TemplateNode[] = [];
-  if (photo) children.push(supportPhoto(photo, o.innerWidth, format));
+  if (photo && !fitted.dropPhoto) {
+    children.push(supportPhoto(photo, o.innerWidth, format));
+  }
   if (eyebrow) children.push(eyebrowNode(eyebrow, p, o));
   if (fitted.leadText) {
     children.push(
@@ -315,7 +322,10 @@ export function archetypeBody(
   );
   return {
     fill: false,
-    node: box({ flexDirection: "column", gap: photo ? 20 : 26 }, children),
+    node: box(
+      { flexDirection: "column", gap: photo && !fitted.dropPhoto ? 20 : 26 },
+      children,
+    ),
   };
 }
 

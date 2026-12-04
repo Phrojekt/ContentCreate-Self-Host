@@ -10,7 +10,8 @@ export type ImageOrigin =
   | "feed" // enclosure / media:content / media:thumbnail do RSS, imagem da API
   | "article" // <img> dentro do <article>
   | "link" // <link rel="image_src">
-  | "generated"; // ilustração gerada por IA local (DEC-042)
+  | "generated" // ilustração gerada por IA local (DEC-042)
+  | "stock"; // foto de banco gratuito, tratada (DEC-043)
 
 /** Uma imagem candidata a capa, ainda NÃO baixada/validada. */
 export interface ImageCandidate {
@@ -55,6 +56,12 @@ export interface PostImageChoice {
   judgeReason?: string;
   /** Texto alternativo da página (casa a foto com o slide certo — DEC-037). */
   alt?: string;
+  /** Crédito da foto de banco ("Foto: Fulano / Pexels (Licença Pexels)") — DEC-043. */
+  credit?: string;
+  /** Página da foto no banco (conferência da licença). */
+  sourcePage?: string;
+  /** Licença da foto de banco. */
+  license?: string;
 }
 
 /** Resultado da seleção: a escolhida (ou nenhuma) + por que as outras caíram. */

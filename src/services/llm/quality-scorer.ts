@@ -14,6 +14,19 @@ import type { ContentTarget } from "./content-target";
 import type { LlmOutput } from "./llm-provider";
 import type { SlideContent } from "@/types";
 
+/** Lead é gancho curto (prompt: 3–8 palavras). */
+export const LEAD_MAX_WORDS = 8;
+export const LEAD_MAX_CHARS = 70;
+
+/** O que há de errado com um lead (gancho), ou `null` se está no padrão. */
+export function leadProblem(lead: string): "long" | "short" | null {
+  const text = lead.trim();
+  if (!text) return null; // lead vazio é outra regra
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (words > LEAD_MAX_WORDS || text.length > LEAD_MAX_CHARS) return "long";
+  return words < 2 ? "short" : null;
+}
+
 export interface ScoreBreakdown {
   slideCount: number; // 15 pts
   leadQuality: number; // 20 pts
@@ -220,6 +233,22 @@ export function scoreOutput(
     } else if (BANNED_LEADS.has(normalizeForBanCheck(lead))) {
       leadQuality -= leadPtsPerViolation;
       violations.push(`Slide ${i + 1}: lead proibido — "${lead}"`);
+    } else {
+      // Lead é GANCHO (3–8 palavras). Frase inteira no lead obriga o template a
+      // encolher ou cortar o texto; rótulo de uma palavra não diz nada.
+      const leadWords = lead.split(/\s+/).filter(Boolean).length;
+      const problem = leadProblem(lead);
+      if (problem === "long") {
+        leadQuality -= leadPtsPerViolation;
+        violations.push(
+          `Slide ${i + 1}: lead com ${leadWords} palavras (máx. ${LEAD_MAX_WORDS}) — gancho de 3 a 8 palavras; a explicação vai no texto do slide`,
+        );
+      } else if (problem === "short") {
+        leadQuality -= leadPtsPerViolation;
+        violations.push(
+          `Slide ${i + 1}: lead de uma palavra só — "${lead}"; escreva um gancho de 3 a 8 palavras`,
+        );
+      }
     }
   }
   leadQuality = Math.max(0, Math.round(leadQuality));
@@ -234,6 +263,13 @@ export function scoreOutput(
       bodyLength -= bodyPtsPerViolation;
       violations.push(
         `Slide ${i + 1}: body com ${wordCount} palavras (mínimo: ${target.minWordsPerSlide})`,
+      );
+    } else if (wordCount > target.maxWordsPerSlide) {
+      // Acima do teto o template precisa de fonte pequena ou corta o fim:
+      // melhor o modelo enxugar.
+      bodyLength -= bodyPtsPerViolation;
+      violations.push(
+        `Slide ${i + 1}: body com ${wordCount} palavras (máximo: ${target.maxWordsPerSlide}) — enxugue mantendo fato, causa e consequência`,
       );
     }
   }

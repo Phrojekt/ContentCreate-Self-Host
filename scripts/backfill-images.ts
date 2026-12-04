@@ -4,6 +4,7 @@
 //   npx tsx scripts/backfill-images.ts           # mostra o que faria (não grava)
 //   npx tsx scripts/backfill-images.ts --apply   # grava
 //   npx tsx scripts/backfill-images.ts --apply --force   # refaz até os já verificados
+//   npx tsx scripts/backfill-images.ts --apply --force --foreign   # só quem ainda não tem capa própria
 //
 // Aprovados NÃO entram: os arquivos exportados já foram gerados e a foto nova
 // não os alteraria (devolva à revisão para refazer).
@@ -22,6 +23,7 @@ import { saveNewsItemImage } from "../src/services/storage/news-item-store";
 async function main() {
   const apply = process.argv.includes("--apply");
   const force = process.argv.includes("--force");
+  const foreignOnly = process.argv.includes("--foreign");
   const extractor = new HttpArticleExtractor();
 
   const summary = await backfillImages({
@@ -32,17 +34,22 @@ async function main() {
         include: { newsItem: true },
         orderBy: { createdAt: "desc" },
       });
-      return rows.map((r) => ({
-        draftId: r.id,
-        newsItemId: r.newsItemId,
-        title: r.shortTitle,
-        url: r.newsItem.url,
-        summary: r.newsItem.summary,
-        source: r.newsItem.source,
-        publishedAt: r.newsItem.publishedAt,
-        imageUrl: r.newsItem.imageUrl,
-        imageMeta: r.newsItem.imageMeta,
-      }));
+      return rows
+        .filter(
+          (r) =>
+            !foreignOnly || !r.newsItem.imageUrl?.startsWith("/api/generated/"),
+        )
+        .map((r) => ({
+          draftId: r.id,
+          newsItemId: r.newsItemId,
+          title: r.shortTitle,
+          url: r.newsItem.url,
+          summary: r.newsItem.summary,
+          source: r.newsItem.source,
+          publishedAt: r.newsItem.publishedAt,
+          imageUrl: r.newsItem.imageUrl,
+          imageMeta: r.newsItem.imageMeta,
+        }));
     },
     pageCandidates: async (url) =>
       (await extractor.extractPage(url))?.imageCandidates ?? [],

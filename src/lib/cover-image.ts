@@ -16,6 +16,8 @@ export interface CoverImageInfo {
   origin: ImageOrigin | null;
   score: number | null;
   judgeReason: string | null;
+  /** Crédito da foto de banco ("Foto: Fulano / Pixabay (Licença Pixabay)"). */
+  credit: string | null;
   rejected: { url: string; reason: string }[];
   /** Fotos de apoio dos slides internos (DEC-037). */
   gallery: GalleryPhoto[];
@@ -69,6 +71,7 @@ export const IMAGE_ORIGIN_LABEL: Record<ImageOrigin, string> = {
   article: "corpo da matéria",
   link: "imagem indicada",
   generated: "ilustração gerada por IA",
+  stock: "foto de banco de imagens",
 };
 
 function str(v: unknown): string | null {
@@ -92,6 +95,7 @@ export function coverImageInfo(
     origin: null,
     score: null,
     judgeReason: null,
+    credit: null,
     rejected: [],
     gallery: [],
     supportOff: false,
@@ -133,6 +137,7 @@ export function coverImageInfo(
           origin: str(chosen["origin"]) as ImageOrigin | null,
           score: num(chosen["score"]),
           judgeReason: str(chosen["judgeReason"]),
+          credit: str(chosen["credit"]),
         }
       : {}),
   };

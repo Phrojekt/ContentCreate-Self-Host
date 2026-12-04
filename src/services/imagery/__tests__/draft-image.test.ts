@@ -1,35 +1,37 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  isOwnImage,
   listDraftImageOptions,
   setDraftImage,
   type DraftImageContext,
   type DraftImageDeps,
 } from "@/services/imagery/draft-image";
-import type { ImageProbe } from "@/services/imagery/image-probe";
-import {
-  detectImageFormat,
-  readImageDimensions,
-} from "@/services/imagery/image-sniff";
-import { jpegBytes, pngBytes, webpBytes } from "./fixtures";
 
-function probeFrom(map: Record<string, Buffer>): ImageProbe {
-  return vi.fn(async (url: string) => {
-    const v = map[url];
-    if (!v) return { ok: false as const, reason: "HTTP 404" };
-    const format = detectImageFormat(v);
-    const dims = readImageDimensions(v, format);
-    return {
-      ok: true as const,
-      data: v,
-      facts: {
-        format,
-        width: dims?.width ?? null,
-        height: dims?.height ?? null,
-        bytes: v.byteLength,
-        animated: false,
-      },
-    };
+const own = (file: string, extra: Record<string, unknown> = {}) => ({
+  url: `/api/generated/${file}.jpg`,
+  origin: "stock",
+  format: "jpeg",
+  width: 1280,
+  height: 853,
+  bytes: 90_000,
+  score: 90,
+  relevance: 1,
+  credit: "Foto: Fulano / Pixabay (Licença Pixabay)",
+  ...extra,
+});
+
+const COVER = own("aaaaaaaaaaaaaaaa");
+const G1 = own("bbbbbbbbbbbbbbbb");
+const G2 = own("cccccccccccccccc", { origin: "generated" });
+
+function meta(extra: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    checkedAt: "2026-12-03T09:00:00.000Z",
+    chosen: COVER,
+    gallery: [G1, G2],
+    rejected: [],
+    ...extra,
   });
 }
 
@@ -41,52 +43,92 @@ const ctx = (over: Partial<DraftImageContext> = {}): DraftImageContext => ({
   summary: "Resumo",
   source: "Portal",
   publishedAt: new Date("2026-12-01"),
-  imageUrl: "https://cdn.p.com/og.jpg",
+  imageUrl: COVER.url,
+  imageMeta: meta(),
   ...over,
 });
 
 function deps(over: Partial<DraftImageDeps> = {}): DraftImageDeps {
   return {
     load: vi.fn().mockResolvedValue(ctx()),
-    pageCandidates: vi.fn().mockResolvedValue([
-      { url: "https://cdn.p.com/og.jpg", origin: "og" },
-      { url: "https://cdn.p.com/corpo.jpg", origin: "article" },
-      { url: "https://cdn.p.com/pequena.jpg", origin: "article" },
-    ]),
     save: vi.fn().mockResolvedValue(undefined),
-    probe: probeFrom({
-      "https://cdn.p.com/og.jpg": jpegBytes(1200, 675),
-      "https://cdn.p.com/corpo.jpg": jpegBytes(1600, 1200),
-      "https://cdn.p.com/pequena.jpg": pngBytes(300, 200),
-      "https://outro.com/foto.jpg": jpegBytes(1080, 1080),
-      "https://outro.com/falsa.jpg": webpBytes(),
-    }),
     now: () => new Date("2026-12-03T10:00:00Z"),
     ...over,
   };
 }
 
-describe("listDraftImageOptions", () => {
-  it("lista as válidas (marca a atual) e explica as descartadas", async () => {
-    const res = await listDraftImageOptions("d1", deps());
-    expect(res.options.map((o) => o.url).sort()).toEqual([
-      "https://cdn.p.com/corpo.jpg",
-      "https://cdn.p.com/og.jpg",
-    ]);
-    expect(res.options.find((o) => o.current)?.url).toBe(
-      "https://cdn.p.com/og.jpg",
+function saved(d: DraftImageDeps): {
+  url: string | null;
+  meta: Record<string, unknown>;
+} {
+  const call = (d.save as ReturnType<typeof vi.fn>).mock.calls[0]!;
+  return {
+    url: call[1] as string | null,
+    meta: call[2] as Record<string, unknown>,
+  };
+}
+
+describe("isOwnImage", () => {
+  it("só banco/gerada guardada em /api/generated", () => {
+    expect(isOwnImage(COVER)).toBe(true);
+    expect(isOwnImage(G2)).toBe(true);
+    expect(isOwnImage({ ...COVER, origin: "og" })).toBe(false);
+    expect(
+      isOwnImage({ ...COVER, url: "https://cdn.portal.com/foto.jpg" }),
+    ).toBe(false);
+    expect(isOwnImage({ ...COVER, url: "/api/generated/../../etc.jpg" })).toBe(
+      false,
     );
-    expect(res.rejected[0]?.reason).toMatch(/resolução/);
+  });
+});
+
+describe("listDraftImageOptions", () => {
+  it("oferece só as imagens próprias do rascunho, capa primeiro, marcando a atual", async () => {
+    const res = await listDraftImageOptions("d1", deps());
+    expect(res.options.map((o) => o.url)).toEqual([COVER.url, G1.url, G2.url]);
+    expect(res.options.find((o) => o.current)?.url).toBe(COVER.url);
+    expect(res.options[0]?.credit).toContain("Pixabay");
   });
 
-  it("matéria de rede social não é relida", async () => {
-    const d = deps({
-      load: vi
-        .fn()
-        .mockResolvedValue(ctx({ url: "https://www.instagram.com/p/x/" })),
+  it("nunca oferece foto do portal, mesmo que esteja no relatório antigo", async () => {
+    const legacy = JSON.stringify({
+      chosen: {
+        url: "https://cdn.p.com/og.jpg",
+        origin: "og",
+        width: 1200,
+        height: 675,
+      },
+      gallery: [
+        {
+          url: "https://cdn.p.com/corpo.jpg",
+          origin: "article",
+          width: 1600,
+          height: 1200,
+        },
+        // Origem "stock" mas URL externa: também não é própria.
+        { ...G1, url: "https://cdn.p.com/disfarcada.jpg" },
+        G2,
+      ],
     });
-    await listDraftImageOptions("d1", d);
-    expect(d.pageCandidates).not.toHaveBeenCalled();
+    const res = await listDraftImageOptions(
+      "d1",
+      deps({
+        load: vi
+          .fn()
+          .mockResolvedValue(
+            ctx({ imageUrl: "https://cdn.p.com/og.jpg", imageMeta: legacy }),
+          ),
+      }),
+    );
+    expect(res.options.map((o) => o.url)).toEqual([G2.url]);
+  });
+
+  it("rascunho sem relatório não tem opções (e não lê rede nenhuma)", async () => {
+    const res = await listDraftImageOptions(
+      "d1",
+      deps({ load: vi.fn().mockResolvedValue(ctx({ imageMeta: null })) }),
+    );
+    expect(res.options).toEqual([]);
   });
 
   it("só rascunho pendente", async () => {
@@ -97,44 +139,81 @@ describe("listDraftImageOptions", () => {
       statusCode: 409,
     });
   });
+
+  it("rascunho inexistente: 404", async () => {
+    await expect(
+      listDraftImageOptions(
+        "x",
+        deps({ load: vi.fn().mockResolvedValue(null) }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
 });
 
 describe("setDraftImage", () => {
-  it("revalida e grava a foto escolhida como manual", async () => {
+  it("promove uma imagem da galeria e devolve a capa antiga para a galeria", async () => {
     const d = deps();
-    const chosen = await setDraftImage("d1", "https://outro.com/foto.jpg", d);
-    expect(chosen?.width).toBe(1080);
-    expect(d.save).toHaveBeenCalledWith(
-      "n1",
-      "https://outro.com/foto.jpg",
-      expect.objectContaining({
-        manual: true,
-        checkedAt: "2026-12-03T10:00:00.000Z",
-      }),
-    );
+    const chosen = await setDraftImage("d1", G1.url, d);
+    expect(chosen?.url).toBe(G1.url);
+    const { url, meta: m } = saved(d);
+    expect(url).toBe(G1.url);
+    expect(m["manual"]).toBe(true);
+    expect((m["chosen"] as { url: string }).url).toBe(G1.url);
+    expect((m["gallery"] as { url: string }[]).map((g) => g.url)).toEqual([
+      COVER.url,
+      G2.url,
+    ]);
+    // O crédito acompanha a foto.
+    expect((m["chosen"] as { credit: string }).credit).toContain("Pixabay");
   });
 
-  it("recusa webp disfarçado, rede social e host privado", async () => {
+  it("preserva o interruptor das fotos internas", async () => {
+    const d = deps({
+      load: vi
+        .fn()
+        .mockResolvedValue(ctx({ imageMeta: meta({ supportOff: true }) })),
+    });
+    await setDraftImage("d1", G1.url, d);
+    expect(saved(d).meta["supportOff"]).toBe(true);
+  });
+
+  it("escolher a capa que já está não grava nada", async () => {
     const d = deps();
-    await expect(
-      setDraftImage("d1", "https://outro.com/falsa.jpg", d),
-    ).rejects.toMatchObject({ code: "IMAGE_INVALID" });
-    await expect(
-      setDraftImage("d1", "https://scontent.cdninstagram.com/a.jpg", d),
-    ).rejects.toMatchObject({ code: "IMAGE_SOCIAL_BLOCKED" });
-    await expect(
-      setDraftImage("d1", "http://192.168.0.10/a.jpg", d),
-    ).rejects.toMatchObject({ code: "INVALID_IMAGE_URL" });
+    expect((await setDraftImage("d1", COVER.url, d))?.url).toBe(COVER.url);
     expect(d.save).not.toHaveBeenCalled();
   });
 
-  it("null remove a foto", async () => {
+  it.each([
+    ["link externo colado", "https://outro.com/foto.jpg"],
+    ["foto do portal", "https://cdn.p.com/og.jpg"],
+    ["rede social", "https://scontent.cdninstagram.com/a.jpg"],
+    ["host privado", "http://192.168.0.10/a.jpg"],
+    ["imagem própria de OUTRO rascunho", "/api/generated/dddddddddddddddd.jpg"],
+    ["caminho forjado", "/api/generated/../../.env"],
+  ])("recusa %s", async (_label, url) => {
+    const d = deps();
+    await expect(setDraftImage("d1", url, d)).rejects.toMatchObject({
+      code: "IMAGE_NOT_OWN",
+      statusCode: 422,
+    });
+    expect(d.save).not.toHaveBeenCalled();
+  });
+
+  it("null remove a foto, mas guarda a antiga na galeria para voltar", async () => {
     const d = deps();
     expect(await setDraftImage("d1", null, d)).toBeNull();
-    expect(d.save).toHaveBeenCalledWith(
-      "n1",
-      null,
-      expect.objectContaining({ chosen: null, manual: true }),
-    );
+    const { url, meta: m } = saved(d);
+    expect(url).toBeNull();
+    expect(m).toMatchObject({ chosen: null, manual: true });
+    expect((m["gallery"] as { url: string }[])[0]?.url).toBe(COVER.url);
+  });
+
+  it("só rascunho pendente", async () => {
+    const d = deps({
+      load: vi.fn().mockResolvedValue(ctx({ status: "APPROVED" })),
+    });
+    await expect(setDraftImage("d1", G1.url, d)).rejects.toMatchObject({
+      statusCode: 409,
+    });
   });
 });

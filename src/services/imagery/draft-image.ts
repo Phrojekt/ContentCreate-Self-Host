@@ -1,24 +1,15 @@
-// Troca manual da foto da capa na Revisão (DEC-034). O humano escolhe entre as
-// fotos VÁLIDAS da matéria (ou cola uma URL), mas as regras técnicas valem
-// igual: formato real JPEG/PNG/GIF, resolução e proporção — nada de webp nem
-// arquivo quebrado chegando ao renderer. A nota não barra: quem decide é o humano.
+// Troca manual da imagem da capa na Revisão (DEC-034, endurecida em DEC-045).
+// O humano escolhe entre as imagens PRÓPRIAS do rascunho (foto de banco com
+// licença ou ilustração gerada, todas guardadas em /api/generated) ou fica sem
+// foto. Fotos do portal da notícia e links colados NÃO são aceitos: o sistema
+// não oferece nem permite o uso de imagem de terceiros (direito de imagem).
+// A regra vale no servidor, não só na tela.
 
 import { galleryOf } from "@/lib/cover-image";
 import { AppError } from "@/lib/errors";
-import { isPublicHttpUrl } from "@/lib/link-guard";
-import { isNoScrapeUrl } from "@/lib/scrape-policy";
-import type {
-  ImageCandidate,
-  ImageSelection,
-  NewsItem,
-  PostImageChoice,
-} from "@/types";
-import { evaluateImageFacts, imageKey, isAcceptedFormat } from "./image-policy";
-import { probeImage, type ImageProbe } from "./image-probe";
-import { imageMetaOf, rankPostImages } from "./image-selector";
-
-/** Teto de downloads ao montar as opções (o humano quer ver mais que 5). */
-const OPTIONS_MAX_PROBES = 10;
+import type { ImageSelection, NewsItem, PostImageChoice } from "@/types";
+import { isGeneratedUrl } from "./generated-store";
+import { imageMetaOf } from "./image-selector";
 
 export interface DraftImageContext {
   status: string;
@@ -35,15 +26,12 @@ export interface DraftImageContext {
 
 export interface DraftImageDeps {
   load: (draftId: string) => Promise<DraftImageContext | null>;
-  /** Candidatas da página da matéria (relê o HTML). `[]` se não leu. */
-  pageCandidates: (url: string) => Promise<ImageCandidate[]>;
   save: (
     newsItemId: string,
     imageUrl: string | null,
     imageMeta: unknown,
   ) => Promise<void>;
-  probe?: ImageProbe;
-  /** Gerador de ilustração (modo gerado, DEC-042). Ausente → sem "gerar nova". */
+  /** Busca imagem própria (banco ou IA). Ausente → sem "buscar nova". */
   generate?: (item: NewsItem) => Promise<ImageSelection>;
   now?: () => Date;
 }
@@ -51,7 +39,54 @@ export interface DraftImageDeps {
 export interface DraftImageOptions {
   current: string | null;
   options: (PostImageChoice & { current: boolean })[];
-  rejected: { url: string; reason: string }[];
+}
+
+/** Imagem própria: foto de banco licenciada ou ilustração gerada, guardada aqui. */
+export function isOwnImage(c: { origin?: unknown; url?: unknown }): boolean {
+  return (
+    (c.origin === "stock" || c.origin === "generated") &&
+    typeof c.url === "string" &&
+    isGeneratedUrl(c.url)
+  );
+}
+
+function parseMeta(
+  imageMeta: string | null | undefined,
+): Record<string, unknown> {
+  if (!imageMeta) return {};
+  try {
+    const parsed: unknown = JSON.parse(imageMeta);
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function asChoice(raw: unknown): PostImageChoice | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (!isOwnImage(o)) return null;
+  if (typeof o["width"] !== "number" || typeof o["height"] !== "number") {
+    return null;
+  }
+  return o as unknown as PostImageChoice;
+}
+
+/** Capa e galeria do relatório que são imagens próprias (objetos completos, com crédito). */
+function ownChoicesOf(imageMeta: string | null | undefined): {
+  chosen: PostImageChoice | null;
+  gallery: PostImageChoice[];
+} {
+  const meta = parseMeta(imageMeta);
+  const gallery = Array.isArray(meta["gallery"])
+    ? meta["gallery"].flatMap((g) => {
+        const c = asChoice(g);
+        return c ? [c] : [];
+      })
+    : [];
+  return { chosen: asChoice(meta["chosen"]), gallery };
 }
 
 async function loadEditable(
@@ -70,43 +105,29 @@ async function loadEditable(
   return ctx;
 }
 
-/** Fotos válidas da matéria, da melhor para a pior, + por que as outras caíram. */
+/**
+ * Imagens próprias do rascunho (a da capa primeiro, depois as dos slides
+ * internos). Não lê a página da notícia nem oferece foto de terceiros.
+ */
 export async function listDraftImageOptions(
   draftId: string,
   deps: DraftImageDeps,
 ): Promise<DraftImageOptions> {
   const ctx = await loadEditable(draftId, deps);
-  const pageCandidates = isNoScrapeUrl(ctx.url)
-    ? []
-    : await deps.pageCandidates(ctx.url);
-  const item: NewsItem = {
-    title: ctx.title,
-    summary: ctx.summary,
-    url: ctx.url,
-    canonicalUrl: ctx.url,
-    source: ctx.source,
-    publishedAt: ctx.publishedAt,
-    ...(ctx.imageUrl ? { imageUrl: ctx.imageUrl } : {}),
-    imageCandidates: pageCandidates,
-  };
-  const { valid, rejected } = await rankPostImages(item, {
-    maxProbes: OPTIONS_MAX_PROBES,
-    minScore: 0,
-    ...(deps.probe ? { probe: deps.probe } : {}),
-  });
+  const { chosen, gallery } = ownChoicesOf(ctx.imageMeta);
+  const all = [...(chosen ? [chosen] : []), ...gallery].filter(
+    (c, i, list) => list.findIndex((x) => x.url === c.url) === i,
+  );
   return {
     current: ctx.imageUrl,
-    options: valid.map(({ choice }) => ({
-      ...choice,
-      current: choice.url === ctx.imageUrl,
-    })),
-    rejected,
+    options: all.map((c) => ({ ...c, current: c.url === ctx.imageUrl })),
   };
 }
 
 /**
- * Define a foto da capa (`url`) ou remove (`null`). A URL é baixada e validada
- * de novo — o cliente nunca impõe uma imagem que o renderer não aguenta.
+ * Define a capa entre as imagens PRÓPRIAS do rascunho, ou remove a foto
+ * (`null`). Qualquer outra URL (link colado, foto do portal, rede social) é
+ * recusada. A capa anterior, se própria, vai para a galeria: dá para voltar.
  */
 export async function setDraftImage(
   draftId: string,
@@ -115,84 +136,49 @@ export async function setDraftImage(
 ): Promise<PostImageChoice | null> {
   const ctx = await loadEditable(draftId, deps);
   const now = (deps.now ?? (() => new Date()))();
+  const { chosen: oldCover, gallery } = ownChoicesOf(ctx.imageMeta);
+  const { supportOff } = parseSupportOff(ctx.imageMeta);
 
-  const keep = preservedMeta(ctx.imageMeta);
-
-  if (url === null) {
-    await deps.save(ctx.newsItemId, null, {
+  const save = (
+    cover: PostImageChoice | null,
+    restOfGallery: PostImageChoice[],
+  ) =>
+    deps.save(ctx.newsItemId, cover?.url ?? null, {
       checkedAt: now.toISOString(),
-      chosen: null,
+      chosen: cover,
       rejected: [],
       manual: true,
-      ...keep(null),
+      gallery: restOfGallery,
+      ...(supportOff ? { supportOff: true } : {}),
     });
+
+  if (url === null) {
+    await save(null, oldCover ? [oldCover, ...gallery] : gallery);
     return null;
   }
 
-  if (!isPublicHttpUrl(url)) {
+  const wanted = [...(oldCover ? [oldCover] : []), ...gallery].find(
+    (c) => c.url === url,
+  );
+  if (!wanted) {
     throw new AppError(
-      "Informe um link público de imagem (http/https).",
-      400,
-      "INVALID_IMAGE_URL",
-    );
-  }
-  if (isNoScrapeUrl(url)) {
-    throw new AppError(
-      "Imagens de redes sociais não são reaproveitadas (privacidade e direito de imagem).",
+      "Só dá para usar as imagens próprias deste rascunho (banco de imagens com licença ou geradas). Fotos de terceiros e links externos não são aceitos.",
       422,
-      "IMAGE_SOCIAL_BLOCKED",
+      "IMAGE_NOT_OWN",
     );
   }
-  const result = await (deps.probe ?? probeImage)(url);
-  if (!result.ok) {
-    throw new AppError(
-      `Não consegui baixar a imagem: ${result.reason}.`,
-      422,
-      "IMAGE_UNREADABLE",
-    );
-  }
-  const problem = evaluateImageFacts(result.facts);
-  const { format, width, height, bytes } = result.facts;
-  if (problem || !isAcceptedFormat(format) || !width || !height) {
-    throw new AppError(
-      `Imagem recusada: ${problem ?? "inválida"}.`,
-      422,
-      "IMAGE_INVALID",
-    );
-  }
-  const choice: PostImageChoice = {
-    url,
-    origin: "link",
-    format,
-    width,
-    height,
-    bytes,
-    score: 100,
-    relevance: 0,
-    judgeReason: "escolhida na Revisão",
-  };
-  await deps.save(ctx.newsItemId, url, {
-    checkedAt: now.toISOString(),
-    chosen: choice,
-    rejected: [],
-    manual: true,
-    ...keep(url),
-  });
-  return choice;
+  if (oldCover && oldCover.url === wanted.url) return wanted;
+  await save(wanted, [
+    ...(oldCover ? [oldCover] : []),
+    ...gallery.filter((g) => g.url !== wanted.url),
+  ]);
+  return wanted;
 }
 
-/**
- * Preserva do relatório anterior a galeria (sem a foto que virou capa — não
- * repete) e o interruptor das fotos internas.
- */
-function preservedMeta(imageMeta: string | null | undefined) {
-  const { gallery, supportOff } = galleryOf(imageMeta);
-  return (coverUrl: string | null) => ({
-    gallery: gallery.filter(
-      (g) => !coverUrl || imageKey(g.url) !== imageKey(coverUrl),
-    ),
-    ...(supportOff ? { supportOff: true } : {}),
-  });
+function parseSupportOff(imageMeta: string | null | undefined): {
+  supportOff: boolean;
+} {
+  return { supportOff: parseMeta(imageMeta)["supportOff"] === true };
 }
 
 /** Liga/desliga as fotos de apoio nos slides internos (DEC-037). */
@@ -219,7 +205,7 @@ export async function setDraftSupportPhotos(
   });
 }
 
-/** Gera uma NOVA ilustração por IA para o rascunho (capa + galeria). */
+/** Busca uma NOVA imagem própria (banco ou IA) para o rascunho (capa + galeria). */
 export async function regenerateDraftImage(
   draftId: string,
   deps: DraftImageDeps,
@@ -227,7 +213,7 @@ export async function regenerateDraftImage(
   const ctx = await loadEditable(draftId, deps);
   if (!deps.generate) {
     throw new AppError(
-      "A geração de imagens por IA está desligada (IMAGE_SOURCE=news).",
+      "A busca de imagem própria está desligada (IMAGE_SOURCE=news).",
       409,
       "IMAGE_GENERATION_OFF",
     );
@@ -242,7 +228,7 @@ export async function regenerateDraftImage(
   });
   if (!selection.chosen) {
     throw new AppError(
-      "Não consegui gerar a imagem agora — o ComfyUI está no ar?",
+      "Não encontrei uma imagem nova agora — o banco de imagens (ou o ComfyUI) está fora do ar?",
       503,
       "IMAGE_GENERATOR_UNAVAILABLE",
     );
