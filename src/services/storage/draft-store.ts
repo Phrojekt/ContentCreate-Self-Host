@@ -93,6 +93,38 @@ export async function saveDraft(input: SaveDraftInput): Promise<void> {
   });
 }
 
+/**
+ * Troca o conteúdo gerado de um rascunho PENDENTE por uma nova geração do
+ * mesmo item (texto, legenda, hashtags e nota). Não mexe em estilo, imagem,
+ * status nem em `editedAt`; devolve `false` se o rascunho já não está pendente
+ * ou foi editado por uma pessoa no meio do caminho.
+ */
+export async function replaceDraftOutput(
+  id: string,
+  output: LlmOutput,
+): Promise<boolean> {
+  const res = await prisma.draft.updateMany({
+    where: { id, status: "PENDING", editedAt: null },
+    data: {
+      shortTitle: output.shortTitle,
+      caption: output.caption,
+      hashtags: JSON.stringify(output.hashtags),
+      slides: JSON.stringify(output.slides ?? []),
+      ...(output.quality
+        ? {
+            qualityScore: Math.round(output.quality.total),
+            qualityReport: JSON.stringify({
+              breakdown: output.quality.breakdown,
+              violations: output.quality.violations,
+              attempts: output.quality.attempts,
+            }),
+          }
+        : {}),
+    },
+  });
+  return res.count > 0;
+}
+
 /** Lista todos os rascunhos pendentes de revisão, do mais recente ao mais antigo. */
 export async function listPendingDrafts(): Promise<Draft[]> {
   const records = await prisma.draft.findMany({

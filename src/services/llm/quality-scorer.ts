@@ -18,6 +18,15 @@ import type { SlideContent } from "@/types";
 export const LEAD_MAX_WORDS = 8;
 export const LEAD_MAX_CHARS = 70;
 
+/** O que há de errado com um lead (gancho), ou `null` se está no padrão. */
+export function leadProblem(lead: string): "long" | "short" | null {
+  const text = lead.trim();
+  if (!text) return null; // lead vazio é outra regra
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (words > LEAD_MAX_WORDS || text.length > LEAD_MAX_CHARS) return "long";
+  return words < 2 ? "short" : null;
+}
+
 export interface ScoreBreakdown {
   slideCount: number; // 15 pts
   leadQuality: number; // 20 pts
@@ -228,12 +237,13 @@ export function scoreOutput(
       // Lead é GANCHO (3–8 palavras). Frase inteira no lead obriga o template a
       // encolher ou cortar o texto; rótulo de uma palavra não diz nada.
       const leadWords = lead.split(/\s+/).filter(Boolean).length;
-      if (leadWords > LEAD_MAX_WORDS || lead.length > LEAD_MAX_CHARS) {
+      const problem = leadProblem(lead);
+      if (problem === "long") {
         leadQuality -= leadPtsPerViolation;
         violations.push(
           `Slide ${i + 1}: lead com ${leadWords} palavras (máx. ${LEAD_MAX_WORDS}) — gancho de 3 a 8 palavras; a explicação vai no texto do slide`,
         );
-      } else if (leadWords < 2) {
+      } else if (problem === "short") {
         leadQuality -= leadPtsPerViolation;
         violations.push(
           `Slide ${i + 1}: lead de uma palavra só — "${lead}"; escreva um gancho de 3 a 8 palavras`,
