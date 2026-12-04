@@ -63,8 +63,9 @@ const envSchema = z.object({
   PEXELS_API_KEY: z.string().min(10).optional(),
   // Pixabay (chave gratuita, aparece na hora em pixabay.com/api/docs/ após o cadastro).
   PIXABAY_API_KEY: z.string().min(10).optional(),
-  // Tratamento editorial da foto de banco: natural (cor contida) | mono (P&B, estilo jornal).
-  STOCK_TREATMENT: z.enum(["natural", "mono"]).default("natural"),
+  // Visual da foto de banco (DEC-044): brand = tom índigo + luzes do ComfyUI (pasta
+  // data/textures) + vinheta e grão; natural = cor contida; mono = P&B estilo jornal.
+  STOCK_TREATMENT: z.enum(["brand", "natural", "mono"]).default("brand"),
   COMFYUI_URL: z.string().url().optional(), // default http://127.0.0.1:8188
   // Workflow (JSON, formato API do ComfyUI) com {{PROMPT}} {{WIDTH}} {{HEIGHT}} {{SEED}}.
   COMFYUI_WORKFLOW: z.string().optional(), // default config/comfyui-flux-schnell.workflow.json

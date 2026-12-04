@@ -80,3 +80,4 @@ next-env.d.ts
 
 # imagens geradas por IA local (DEC-042)
 /data/generated/
+/data/textures/

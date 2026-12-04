@@ -47,6 +47,7 @@ import { ComfyUiGenerator, type ImageGenerator } from "./comfyui-generator";
 import { ollamaImageInspector } from "./ollama-vision-judge";
 import { ollamaConceptWriter } from "./concept-writer";
 import { selectGeneratedImage } from "./generated-selector";
+import { texturesDir } from "./brand-look";
 import { selectStockImage } from "./stock-selector";
 import { ollamaStockQueryWriter } from "./stock-query";
 import {
@@ -141,6 +142,7 @@ export function buildStockSelector(
       queries,
       supportCount: env.IMAGE_GEN_SUPPORT,
       treatment: env.STOCK_TREATMENT,
+      texturesDir: texturesDir(),
       ...(judge ? { judge } : {}),
       ...(options.shuffle ? { shuffle: true } : {}),
       recent,

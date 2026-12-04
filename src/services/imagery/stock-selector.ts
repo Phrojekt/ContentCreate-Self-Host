@@ -6,6 +6,7 @@
 import { GALLERY_MAX, GALLERY_MIN_ASPECT } from "@/constants/rendering";
 import { logger } from "@/lib/logger";
 import type { ImageSelection, NewsItem, PostImageChoice } from "@/types";
+import { applyBrandLook, pickTexture } from "./brand-look";
 import { editorialTreatment, type StockTreatment } from "./editorial-treatment";
 import { generatedUrl, saveGenerated } from "./generated-store";
 import type { ImageJudge } from "./image-selector";
@@ -33,7 +34,10 @@ export interface StockSelectorDeps {
   sources: StockSource[];
   queries: StockQueryWriter;
   supportCount: number;
-  treatment?: StockTreatment;
+  /** "brand" = visual da marca (DEC-044); natural/mono = só correção de cor. */
+  treatment?: StockTreatment | "brand";
+  /** Pasta das texturas de luz do visual da marca. Ausente/vazia → sem textura. */
+  texturesDir?: string;
   judge?: ImageJudge;
   probe?: ImageProbe;
   /** Embaralha as candidatas (botão "nova foto" na Revisão). */
@@ -54,6 +58,13 @@ function shuffled<T>(list: T[], random: () => number): T[] {
     [out[i], out[j]] = [out[j]!, out[i]!];
   }
   return out;
+}
+
+/** Semente numérica estável a partir do id da foto (textura e giro repetíveis). */
+function seedOf(id: string): number {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(h);
 }
 
 /** Crédito legível: "Foto: Fulano / Pexels (Licença Pexels)". */
@@ -138,7 +149,16 @@ async function pickOne(
         rejected.push({ url: photo.url, reason: `juiz: ${verdict.reason}` });
         continue;
       }
-      const treated = await editorialTreatment(probed.data, deps.treatment);
+      const seed = seedOf(photo.id);
+      const treated =
+        deps.treatment === "brand"
+          ? await applyBrandLook(probed.data, {
+              seed,
+              texture: deps.texturesDir
+                ? await pickTexture(deps.texturesDir, seed)
+                : null,
+            })
+          : await editorialTreatment(probed.data, deps.treatment);
       if (!treated) {
         rejected.push({ url: photo.url, reason: "falha no tratamento" });
         continue;
