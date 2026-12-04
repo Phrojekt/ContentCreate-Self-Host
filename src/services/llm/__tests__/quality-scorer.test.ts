@@ -82,6 +82,39 @@ describe("scoreOutput", () => {
     );
   });
 
+  it("penaliza lead que é frase inteira ou rótulo de uma palavra", () => {
+    const long = perfectOutput();
+    long.slides![0]!.lead =
+      "A Nvidia decidiu pausar a produção do chip destinado ao mercado chinês";
+    const longResult = scoreOutput(long, MEDIUM_TARGET, HANDLE);
+    expect(longResult.breakdown.leadQuality).toBeLessThan(20);
+    expect(
+      longResult.violations.some((v) =>
+        /Slide 1: lead com 12 palavras/.test(v),
+      ),
+    ).toBe(true);
+
+    const label = perfectOutput();
+    label.slides![0]!.lead = "NVIDIA";
+    const labelResult = scoreOutput(label, MEDIUM_TARGET, HANDLE);
+    expect(labelResult.breakdown.leadQuality).toBeLessThan(20);
+    expect(
+      labelResult.violations.some((v) => /lead de uma palavra só/.test(v)),
+    ).toBe(true);
+  });
+
+  it("penaliza body acima do teto de palavras", () => {
+    const out = perfectOutput();
+    out.slides![0]!.body = makeBody(80, "fato1x");
+    const result = scoreOutput(out, MEDIUM_TARGET, HANDLE);
+    expect(result.breakdown.bodyLength).toBeLessThan(20);
+    expect(
+      result.violations.some((v) =>
+        /body com 80 palavras \(máximo: 55\)/.test(v),
+      ),
+    ).toBe(true);
+  });
+
   it("penaliza lead que copia nome de slot antigo", () => {
     const out = perfectOutput();
     out.slides![1]!.lead = "Causa e Contexto";
