@@ -58,11 +58,14 @@ export function CoverImagePanel({
   editable,
   info,
   onChanged,
+  embedded = false,
 }: {
   draftId: string;
   editable: boolean;
   info: CoverImageInfo;
   onChanged: () => void;
+  /** Dentro de outro cartão (editor): sem moldura própria, só um divisor. */
+  embedded?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -142,7 +145,13 @@ export function CoverImagePanel({
   const busy = saving !== null;
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-5">
+    <div
+      className={
+        embedded
+          ? "flex flex-col gap-2.5 border-t border-line-soft pt-4"
+          : "flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-5"
+      }
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-muted">Foto da capa</span>
         {editable && (

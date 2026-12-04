@@ -6,6 +6,7 @@ import { DraftEditor } from "@/components/editor/draft-editor";
 import { ReturnToReviewButton } from "@/components/editor/return-to-review-button";
 import { DIMENSIONS } from "@/constants/rendering";
 import { resolveCategory } from "@/lib/categories";
+import { coverImageInfo } from "@/lib/cover-image";
 import { formatDateTime } from "@/lib/format";
 import {
   buildDraftSlides,
@@ -96,6 +97,7 @@ export default async function EditarPage({
       accent={category.accent}
       width={DIMENSIONS[format].width}
       height={DIMENSIONS[format].height}
+      coverImage={coverImageInfo(detail.imageUrl, detail.imageMeta ?? null)}
       initialStyle={detail.draft.templateStyle ?? null}
       defaultStyle={settings.design.style}
     />

@@ -28,10 +28,15 @@ export function assignSupportImages(
 ): PostData[] {
   if (gallery.length === 0 || max <= 0) return slides;
 
-  const photos = gallery.slice(0, max);
+  // Escolhas manuais (edição) ficam como estão; a foto já usada à mão não
+  // se repete em outro slide, e o automático não encosta num slide com foto.
+  const pinned = new Set(
+    slides.flatMap((s) => (s.supportImageUrl ? [s.supportImageUrl] : [])),
+  );
+  const photos = gallery.filter((p) => !pinned.has(p.url)).slice(0, max);
   const pairs: { photo: number; slide: number; score: number }[] = [];
   slides.forEach((s, slide) => {
-    if (!isContext(s)) return;
+    if (!isContext(s) || s.photoLocked || s.supportImageUrl) return;
     const text = `${s.lead ?? ""} ${s.body ?? ""}`;
     photos.forEach((p, photo) => {
       const score = imageRelevance(
@@ -48,9 +53,11 @@ export function assignSupportImages(
 
   const usedPhoto = new Set<number>();
   const taken = new Map<number, string>();
+  const hasPhoto = (i: number) =>
+    taken.has(i) || Boolean(slides[i]?.supportImageUrl);
   for (const { photo, slide } of pairs) {
     if (usedPhoto.has(photo) || taken.has(slide)) continue;
-    if (taken.has(slide - 1) || taken.has(slide + 1)) continue;
+    if (hasPhoto(slide - 1) || hasPhoto(slide + 1)) continue;
     usedPhoto.add(photo);
     taken.set(slide, photos[photo]!.url);
   }

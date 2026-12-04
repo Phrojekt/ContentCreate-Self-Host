@@ -25,6 +25,9 @@ const VALID_SLIDE_TYPES = [
   "closing",
 ] as const;
 
+/** Imagem própria servida por `/api/generated/<hash>.jpg` (DEC-042/045). */
+export const OWN_PHOTO_RE = /^\/api\/generated\/[a-f0-9]{16}\.jpg$/;
+
 export function parseSlideContentArray(value: unknown): SlideContent[] {
   if (!Array.isArray(value)) return [];
   const slides: SlideContent[] = [];
@@ -99,6 +102,16 @@ export function parseSlideContentArray(value: unknown): SlideContent[] {
             role: q["role"],
           };
         }
+      }
+
+      // Foto escolhida na edição: só imagem própria guardada (/api/generated)
+      // ou `null` (sem foto). Qualquer outra coisa é ignorada (= automática).
+      if (obj["photo"] === null) slide.photo = null;
+      else if (
+        typeof obj["photo"] === "string" &&
+        OWN_PHOTO_RE.test(obj["photo"])
+      ) {
+        slide.photo = obj["photo"];
       }
 
       slides.push(slide);

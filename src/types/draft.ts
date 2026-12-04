@@ -54,6 +54,12 @@ export interface SlideContent {
     /** Cargo/organização (muted). */
     role: string;
   };
+  /**
+   * Foto do slide escolhida na edição (só contexto): URL de imagem PRÓPRIA do
+   * rascunho (`/api/generated/…`), `null` = sem foto, ausente = automática
+   * (a esteira distribui a galeria — DEC-037). Nunca vem do LLM.
+   */
+  photo?: string | null;
 }
 
 /** Rascunho de post gerado pelo LLM, aguardando revisão humana. */

@@ -89,6 +89,16 @@ function ownChoicesOf(imageMeta: string | null | undefined): {
   return { chosen: asChoice(meta["chosen"]), gallery };
 }
 
+/** URLs das imagens próprias do rascunho (capa + galeria) — as únicas que um slide pode usar. */
+export function ownImageUrls(
+  imageMeta: string | null | undefined,
+): Set<string> {
+  const { chosen, gallery } = ownChoicesOf(imageMeta);
+  return new Set(
+    [chosen, ...gallery].flatMap((c) => (c && isOwnImage(c) ? [c.url] : [])),
+  );
+}
+
 async function loadEditable(
   draftId: string,
   deps: DraftImageDeps,

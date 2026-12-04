@@ -247,3 +247,57 @@ describe("UI-30 — expurgo automático", () => {
     expect(deleteRejectedDraftRecords).not.toHaveBeenCalled();
   });
 });
+
+describe("foto do slide na edição (DEC-045)", () => {
+  const OWN = "/api/generated/aaaaaaaaaaaaaaaa.jpg";
+  const OTHER = "/api/generated/cccccccccccccccc.jpg";
+  const meta = JSON.stringify({
+    chosen: {
+      url: "/api/generated/bbbbbbbbbbbbbbbb.jpg",
+      origin: "stock",
+      width: 1,
+      height: 1,
+    },
+    gallery: [{ url: OWN, origin: "stock", width: 1, height: 1 }],
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getDraftDetail).mockResolvedValue({
+      ...detail(),
+      imageMeta: meta,
+    });
+    vi.mocked(updateDraftContent).mockResolvedValue(true);
+  });
+
+  const savedSlides = () =>
+    (vi.mocked(updateDraftContent).mock.calls[0]![1] as { slides: unknown[] })
+      .slides;
+
+  it("grava a foto própria e o 'sem foto'", async () => {
+    await editDraft("d1", {
+      slides: [
+        { lead: "", body: "Um.", photo: OWN },
+        { lead: "", body: "Dois.", photo: null },
+        { lead: "", body: "Três." },
+      ],
+    });
+    expect(savedSlides()).toEqual([
+      { lead: "", body: "Um.", photo: OWN },
+      { lead: "", body: "Dois.", photo: null },
+      { lead: "", body: "Três." },
+    ]);
+  });
+
+  it.each([
+    ["imagem de outro rascunho", OTHER],
+    ["link externo", "https://cdn.portal.com/foto.jpg"],
+    ["caminho forjado", "/api/generated/../../.env"],
+  ])("recusa %s (volta para automática)", async (_l, photo) => {
+    const res = await editDraft("d1", {
+      slides: [{ lead: "", body: "Um.", photo }],
+    });
+    expect(savedSlides()).toEqual([{ lead: "", body: "Um." }]);
+    if (photo === OTHER) expect(res.warnings.join(" ")).toContain("automática");
+  });
+});

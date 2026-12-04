@@ -166,6 +166,11 @@ export function buildCarouselSlides(
     ...(slide.stat ? { stat: slide.stat } : {}),
     ...(slide.comparison ? { comparison: slide.comparison } : {}),
     ...(slide.quote ? { quote: slide.quote } : {}),
+    // Foto escolhida na edição: vence a distribuição automática da galeria.
+    ...(slide.photo !== undefined ? { photoLocked: true } : {}),
+    ...(typeof slide.photo === "string"
+      ? { supportImageUrl: slide.photo }
+      : {}),
     // Hashtags apenas no último slide.
     ...(i === bodies.length - 1 ? hashtagsProp : {}),
     position: { index: i + 2, total },

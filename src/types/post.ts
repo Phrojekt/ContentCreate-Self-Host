@@ -96,6 +96,11 @@ export interface PostData {
    */
   supportImageUrl?: string;
   /**
+   * A foto deste slide foi escolhida à mão na edição (inclusive "sem foto"):
+   * a distribuição automática da galeria não mexe nele.
+   */
+  photoLocked?: boolean;
+  /**
    * Texto de corpo do slide (carrossel). Quando presente, o template desenha um
    * slide de CORPO (manchete vira chapéu pequeno, o `body` ocupa o centro); sem
    * `body` é um slide de CAPA. Ausente em post único → mantém o layout atual.

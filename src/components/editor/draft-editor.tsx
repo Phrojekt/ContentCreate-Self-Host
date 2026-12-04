@@ -4,7 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+  SlidePhotoPicker,
+  type PhotoOption,
+} from "@/components/editor/slide-photo-picker";
 import { ExportDialog } from "@/components/export/export-dialog";
+import { CoverImagePanel } from "@/components/review/cover-image-panel";
+import type { CoverImageInfo } from "@/lib/cover-image";
 import { BusyLabel } from "@/components/ui/busy-label";
 import { IconDownload } from "@/components/ui/icons";
 import { callApi } from "@/components/ui/client-api";
@@ -90,7 +96,10 @@ export function DraftEditor({
   height,
   initialStyle,
   defaultStyle,
+  coverImage,
 }: {
+  /** Foto da capa (mesmo painel da Revisão — DEC-034/045). */
+  coverImage: CoverImageInfo;
   id: string;
   initial: Content;
   hasSlides: boolean;
@@ -137,6 +146,29 @@ export function DraftEditor({
   });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(content);
+  /** Imagens próprias do rascunho (capa + galeria) para os slides escolherem. */
+  const [photos, setPhotos] = useState<PhotoOption[]>([]);
+  const [photosLoading, setPhotosLoading] = useState(true);
+  /** Sobe quando a capa/galeria muda, para reler as imagens. */
+  const [photosVersion, setPhotosVersion] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    callApi<{ options: PhotoOption[] }>(`/api/drafts/${id}/image`, {
+      method: "GET",
+    })
+      .then((res) => alive && setPhotos(res.options))
+      .catch(() => alive && setPhotos([]))
+      .finally(() => alive && setPhotosLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [id, photosVersion]);
+
+  function loadPhotos() {
+    setPhotosLoading(true);
+    setPhotosVersion((v) => v + 1);
+  }
 
   const persist = useCallback(async (): Promise<boolean> => {
     if (timer.current) clearTimeout(timer.current);
@@ -569,7 +601,7 @@ export function DraftEditor({
                 <Field
                   id="title"
                   label="Título curto"
-                  hint={`${content.shortTitle.split(/\s+/).filter(Boolean).length} palavras · a frase de apoio da capa é a 1ª frase da legenda`}
+                  hint={`${content.shortTitle.split(/\s+/).filter(Boolean).length} palavras · a frase de apoio da capa vem da legenda (a 1ª frase que não repete o título)`}
                 >
                   <input
                     id="title"
@@ -582,6 +614,17 @@ export function DraftEditor({
                     className={field}
                   />
                 </Field>
+                <CoverImagePanel
+                  embedded
+                  draftId={id}
+                  editable={!approving}
+                  info={coverImage}
+                  onChanged={() => {
+                    setPreviewVersion((v) => v + 1);
+                    loadPhotos();
+                    router.refresh();
+                  }}
+                />
               </>
             ) : (
               <>
@@ -776,6 +819,15 @@ export function DraftEditor({
                     className={field}
                   />
                 </Field>
+
+                {(slide.slideType ?? "context") === "context" && (
+                  <SlidePhotoPicker
+                    value={slide.photo}
+                    options={photos}
+                    loading={photosLoading}
+                    onChange={(photo) => setSlide({ photo })}
+                  />
+                )}
 
                 <div className="flex flex-col gap-2 border-t border-line-soft pt-4">
                   <span className="text-[13px] font-semibold">

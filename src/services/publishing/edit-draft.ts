@@ -5,6 +5,7 @@ import { CAROUSEL_MAX_SLIDES, TEMPLATE_STYLE_IDS } from "@/constants/rendering";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { parseSlideContentArray } from "@/lib/slide-content";
+import { ownImageUrls } from "@/services/imagery/draft-image";
 import { languageWarnings } from "@/services/llm/language-repair";
 import { sanitizeLlmOutput } from "@/services/llm/sanitize";
 import {
@@ -57,6 +58,8 @@ export const slideSchema = z.object({
       role: text(L.quoteRole, "o cargo"),
     })
     .optional(),
+  /** Foto do slide (imagem própria do rascunho) ou `null` = sem foto. */
+  photo: z.string().trim().max(2048).nullable().optional(),
 });
 
 /** Corpo do `PATCH /api/drafts/[id]` (UI-32). Todos os campos opcionais. */
@@ -202,7 +205,22 @@ export async function editDraft(
       "INVALID_EDIT",
     );
   }
-  const { slides, warnings } = normalizeArchetypes(sanitized);
+  // O saneamento do texto não conhece a foto: devolve a escolha de cada slide
+  // (mesmo índice) aceitando só imagem própria DESTE rascunho (DEC-045).
+  const own = ownImageUrls(detail.imageMeta);
+  const photoWarnings: string[] = [];
+  const withPhotos = sanitized.map((s, i) => {
+    const photo = slidesIn[i]?.photo;
+    if (photo === undefined) return s;
+    if (photo === null) return { ...s, photo: null };
+    if (own.has(photo)) return { ...s, photo };
+    photoWarnings.push(
+      `Slide ${i + 2}: a foto escolhida não é mais uma imagem deste rascunho — voltou para a automática.`,
+    );
+    return s;
+  });
+  const { slides, warnings } = normalizeArchetypes(withPhotos);
+  warnings.push(...photoWarnings);
   // R0: o humano pode salvar mesmo assim, mas é avisado de onde ainda há inglês.
   warnings.push(...languageWarnings({ ...clean, slides }));
 
