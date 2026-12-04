@@ -41,6 +41,7 @@ export function buildImageJudge(): ImageJudge | undefined {
 }
 
 import { ComfyUiGenerator, type ImageGenerator } from "./comfyui-generator";
+import { ollamaImageInspector } from "./ollama-vision-judge";
 import { ollamaConceptWriter } from "./concept-writer";
 import { selectGeneratedImage } from "./generated-selector";
 
@@ -79,12 +80,20 @@ export function buildGeneratedSelector(): ImageSelector {
     model: env.OLLAMA_MODEL ?? "qwen2.5:7b",
     ...(env.OLLAMA_URL ? { baseUrl: env.OLLAMA_URL } : {}),
   });
+  const visionModel = resolveVisionModel(env.OLLAMA_VISION_MODEL);
+  const inspector = visionModel
+    ? ollamaImageInspector({
+        model: visionModel,
+        ...(env.OLLAMA_URL ? { baseUrl: env.OLLAMA_URL } : {}),
+      })
+    : undefined;
   return async (item) =>
     generator
       ? selectGeneratedImage(item, {
           generator,
           concepts,
           supportCount: env.IMAGE_GEN_SUPPORT,
+          ...(inspector ? { inspector } : {}),
         })
       : {
           chosen: null,

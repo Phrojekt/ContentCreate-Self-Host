@@ -11,10 +11,14 @@ export const GENERATED_STYLE =
   "soft gradients, dark navy background with warm accent colors, clean " +
   "composition with generous negative space";
 
-/** Restrições anexadas a todo prompt (FLUX não tem prompt negativo). */
+/**
+ * Sufixo SÓ POSITIVO: o FLUX não tem prompt negativo e cita o que "não" deve
+ * ter, o que faz aparecer (bandeiras, texto). Os vetos ficam no escritor de
+ * conceitos, no filtro `conceptIsSafe` e na inspeção visual.
+ */
 export const GENERATED_SAFETY =
-  "no text, no letters, no numbers, no logos, no brand marks, no faces, " +
-  "no real people, no photographs, not in the style of any living artist";
+  "purely abstract symbolic imagery built only from simple geometric shapes, " +
+  "circuit lines, gears, chips, nodes, waves, cubes and soft glowing light";
 
 export type ImageRole = "cover" | "support";
 
@@ -51,11 +55,21 @@ Read the news below and write ${count} different visual concepts (one per line, 
 
 STRICT RULES:
 - Describe the idea, never the event literally; no real people, no famous names, no company or product names, no logos.
-- No text, letters or numbers in the scene.
+- No text, letters, numbers, signs, labels, banners, posters, books with titles or screens showing writing.
+- No flags, no national or cultural landmarks or stereotypes (do not depict countries, cities or ethnic symbols); use universal symbols instead (chips, circuits, locks, gears, graphs, shapes).
+- Never mention flags, maps, globes, countries, doors, question marks, documents or screens.
 - Concrete visual objects and shapes only (e.g. "a glowing chip floating above a stack of translucent books").
 
 NEWS TITLE: ${item.title}
 SUMMARY: ${item.summary.slice(0, 500)}`;
+}
+
+/** Termos que, vindos do LLM, trariam texto, bandeiras, logos ou pessoas à imagem. */
+const UNSAFE_CONCEPT =
+  /\b(flags?|banners?|posters?|signs?|signage|labels?|text|letters?|words?|numbers?|digits?|logos?|brands?|screens?|books?|documents?|papers?|newspapers?|faces?|people|person|man|woman|men|women|hands?|crowd|portrait|china|chinese|russia|usa|america|united states|europe|brazil|map|globe|question mark|door)\b/i;
+
+export function conceptIsSafe(concept: string): boolean {
+  return !UNSAFE_CONCEPT.test(concept);
 }
 
 /** Lê as linhas do LLM; descarta vazias, longas demais e com cara de nome próprio de marca. */
@@ -68,6 +82,6 @@ export function parseConcepts(text: string, count: number): string[] {
         .replace(/^["']|["']$/g, "")
         .trim(),
     )
-    .filter((l) => l.length >= 15 && l.length <= 260)
+    .filter((l) => l.length >= 15 && l.length <= 260 && conceptIsSafe(l))
     .slice(0, count);
 }

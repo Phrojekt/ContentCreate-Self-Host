@@ -8,6 +8,8 @@ import { logger } from "@/lib/logger";
 import type { ImageSelection, NewsItem, PostImageChoice } from "@/types";
 import type { ConceptWriter } from "./concept-writer";
 import type { ImageGenerator } from "./comfyui-generator";
+import type { ImageInspector } from "./ollama-vision-judge";
+import { fallbackConcept } from "./image-prompt";
 import { generatedUrl, saveGenerated } from "./generated-store";
 import { composeImagePrompt } from "./image-prompt";
 import { webpToJpeg } from "./image-transcode";
@@ -22,6 +24,8 @@ export interface GeneratedSelectorDeps {
   concepts: ConceptWriter;
   /** Quantas imagens de apoio gerar além da capa (0–GALLERY_MAX). */
   supportCount: number;
+  /** Confere a imagem pronta (texto, bandeira, logo, gente). Ausente → sem conferência. */
+  inspector?: ImageInspector;
 }
 
 /** PNG/WebP do gerador → JPEG 90 (leve, aceito pelo renderer). */
@@ -36,33 +40,50 @@ async function toJpeg(raw: Buffer): Promise<Buffer | null> {
   }
 }
 
+/** Tentativas por imagem: o conceito original e, se reprovado, o genérico. */
+const MAX_ATTEMPTS = 2;
+
 async function makeOne(
   deps: GeneratedSelectorDeps,
   concept: string,
   role: "cover" | "support",
   index: number,
   alt: string,
+  item: NewsItem,
 ): Promise<PostImageChoice | null> {
   const size = role === "cover" ? COVER_SIZE : SUPPORT_SIZE;
-  const raw = await deps.generator.generate({
-    prompt: composeImagePrompt(concept, role, index),
-    ...size,
-  });
-  if (!raw) return null;
-  const jpeg = await toJpeg(raw);
-  if (!jpeg) return null;
-  const file = await saveGenerated(jpeg);
-  return {
-    url: generatedUrl(file),
-    origin: "generated",
-    format: "jpeg",
-    ...size,
-    bytes: jpeg.byteLength,
-    score: 100,
-    relevance: 1,
-    judgeReason: "ilustração gerada por IA local",
-    alt,
-  };
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const prompt = composeImagePrompt(
+      attempt === 0 ? concept : fallbackConcept(item),
+      role,
+      index,
+    );
+    const raw = await deps.generator.generate({ prompt, ...size });
+    if (!raw) return null; // gerador fora do ar: não adianta repetir
+    const jpeg = await toJpeg(raw);
+    if (!jpeg) continue;
+    const verdict = await deps.inspector?.inspect(jpeg);
+    if (verdict?.problem) {
+      logger.info(
+        { reason: verdict.reason, attempt },
+        "Imagem gerada reprovada na inspeção — tentando de novo",
+      );
+      continue;
+    }
+    const file = await saveGenerated(jpeg);
+    return {
+      url: generatedUrl(file),
+      origin: "generated",
+      format: "jpeg",
+      ...size,
+      bytes: jpeg.byteLength,
+      score: 100,
+      relevance: 1,
+      judgeReason: "ilustração gerada por IA local",
+      alt,
+    };
+  }
+  return null;
 }
 
 export async function selectGeneratedImage(
@@ -72,7 +93,7 @@ export async function selectGeneratedImage(
   const support = Math.max(0, Math.min(deps.supportCount, GALLERY_MAX));
   const concepts = await deps.concepts(item, 1 + support);
   const first = concepts[0] ?? "";
-  const cover = await makeOne(deps, first, "cover", 0, item.title);
+  const cover = await makeOne(deps, first, "cover", 0, item.title, item);
   if (!cover) {
     logger.warn(
       { title: item.title },
@@ -82,7 +103,11 @@ export async function selectGeneratedImage(
       chosen: null,
       gallery: [],
       rejected: [
-        { url: "(gerada)", reason: "gerador de imagens indisponível" },
+        {
+          url: "(gerada)",
+          reason:
+            "gerador de imagens indisponível ou imagem reprovada na inspeção",
+        },
       ],
       judge: deps.generator.id,
     };
@@ -95,6 +120,7 @@ export async function selectGeneratedImage(
       "support",
       i,
       item.title,
+      item,
     );
     if (g) gallery.push(g);
   }

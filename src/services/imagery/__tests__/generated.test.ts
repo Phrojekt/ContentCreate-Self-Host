@@ -144,11 +144,11 @@ describe("prompts e armazenamento", () => {
   it("parseConcepts limpa numeração e descarta linhas inúteis", () => {
     expect(
       parseConcepts(
-        '1. A glowing chip above translucent books\n- ok\n\n"A tangle of cables forming a brain"',
+        '1. A glowing chip above translucent gears\n- ok\n\n"A tangle of cables forming a brain"',
         3,
       ),
     ).toEqual([
-      "A glowing chip above translucent books",
+      "A glowing chip above translucent gears",
       "A tangle of cables forming a brain",
     ]);
   });
@@ -198,5 +198,72 @@ describe("selectGeneratedImage", () => {
     });
     expect(sel.chosen).toBeNull();
     expect(sel.gallery).toEqual([]);
+  });
+});
+
+describe("inspeção e filtro de conceitos (DEC-042)", () => {
+  it("conceito com bandeira/texto/país é descartado", async () => {
+    const { conceptIsSafe } = await import("../image-prompt");
+    expect(conceptIsSafe("a glowing chip above translucent gears")).toBe(true);
+    expect(conceptIsSafe("a Chinese flag behind a chip")).toBe(false);
+    expect(conceptIsSafe("a sign saying pause on a door")).toBe(false);
+  });
+
+  it("parseInspection lê o JSON do modelo", async () => {
+    const { parseInspection } = await import("../ollama-vision-judge");
+    expect(
+      parseInspection('{"problema": true, "motivo": "flag visible"}'),
+    ).toEqual({ problem: true, reason: "flag visible" });
+    expect(parseInspection("lixo")).toBeNull();
+  });
+
+  it("imagem reprovada na inspeção é refeita; reprovada duas vezes → sem imagem", async () => {
+    const png = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: "#789" },
+    })
+      .png()
+      .toBuffer();
+    let n = 0;
+    const generator: ImageGenerator = {
+      id: "fake",
+      generate: async () => {
+        n++;
+        return await sharp({
+          create: {
+            width: 16,
+            height: 16,
+            channels: 3,
+            background: { r: n * 40, g: 90, b: 120 },
+          },
+        })
+          .png()
+          .toBuffer();
+      },
+    };
+    void png;
+    const once = vi
+      .fn()
+      .mockResolvedValueOnce({ problem: true, reason: "text" })
+      .mockResolvedValue({ problem: false, reason: "" });
+    const ok = await selectGeneratedImage(item, {
+      generator,
+      concepts: async () => ["abstract chip concept ok"],
+      supportCount: 0,
+      inspector: { inspect: once },
+    });
+    expect(ok.chosen).not.toBeNull();
+    expect(once).toHaveBeenCalledTimes(2);
+
+    const always = {
+      inspect: vi.fn().mockResolvedValue({ problem: true, reason: "flag" }),
+    };
+    const bad = await selectGeneratedImage(item, {
+      generator,
+      concepts: async () => ["abstract chip concept ok"],
+      supportCount: 0,
+      inspector: always,
+    });
+    expect(bad.chosen).toBeNull();
+    expect(always.inspect).toHaveBeenCalledTimes(2);
   });
 });
