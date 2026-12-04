@@ -55,6 +55,17 @@ const envSchema = z.object({
   // heurística (formato real, resolução, proporção, relevância do alt).
   OLLAMA_VISION_MODEL: z.string().optional(),
 
+  // Origem das imagens dos posts (DEC-042): "generated" = ilustração própria
+  // gerada por IA local (ComfyUI), sem reaproveitar foto de portal; "news" = foto
+  // da matéria validada (DEC-034). Default: generated.
+  IMAGE_SOURCE: z.enum(["generated", "news"]).default("generated"),
+  COMFYUI_URL: z.string().url().optional(), // default http://127.0.0.1:8188
+  // Workflow (JSON, formato API do ComfyUI) com {{PROMPT}} {{WIDTH}} {{HEIGHT}} {{SEED}}.
+  COMFYUI_WORKFLOW: z.string().optional(), // default config/comfyui-flux-schnell.workflow.json
+  // Imagens de apoio por post, além da capa (0–3). Cada uma leva ~20–40 s na GPU.
+  IMAGE_GEN_SUPPORT: z.coerce.number().int().min(0).max(3).default(2),
+  IMAGE_GEN_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+
   // Fonte Instagram pela API OFICIAL (DEC-035 — nunca scraping de HTML).
   // Business Discovery: lê posts públicos de contas Business/Creator. Exige uma
   // conta Business sua + app Meta. Ambos ausentes → fonte desligada.

@@ -129,3 +129,80 @@ export function parseJudgeVerdict(
     return null;
   }
 }
+
+/** Inspeção das imagens GERADAS (DEC-042): barra texto, bandeiras, logos e gente. */
+export function buildInspectPrompt(): string {
+  return `Inspect this illustration before it is published.
+Answer "problema": true if it contains ANY of: readable or pseudo text, letters, numbers, question marks or other typographic symbols; flags; logos or brand marks; human faces, hands or people; real-world landmarks.
+Abstract shapes, circuits, gears, chips, locks and light effects are fine.
+Respond ONLY with JSON: {"problema": true|false, "motivo": "<up to 10 words, English>"}`;
+}
+
+export interface ImageInspector {
+  /** `null` = não deu para inspecionar (aceita a imagem; fail-open só aqui). */
+  inspect(jpeg: Buffer): Promise<{ problem: boolean; reason: string } | null>;
+}
+
+export function parseInspection(
+  text: string,
+): { problem: boolean; reason: string } | null {
+  const match = /\{[\s\S]*\}/.exec(text);
+  if (!match) return null;
+  try {
+    const obj = JSON.parse(match[0]) as Record<string, unknown>;
+    const problem = obj["problema"] ?? obj["problem"];
+    if (typeof problem !== "boolean") return null;
+    const reason = obj["motivo"] ?? obj["reason"];
+    return { problem, reason: typeof reason === "string" ? reason.trim() : "" };
+  } catch {
+    return null;
+  }
+}
+
+export function ollamaImageInspector(options: {
+  model: string;
+  baseUrl?: string;
+  timeoutMs?: number;
+  fetchFn?: typeof fetch;
+}): ImageInspector {
+  const base = (options.baseUrl ?? "http://localhost:11434").replace(/\/$/, "");
+  const fetchFn = options.fetchFn ?? fetch;
+  let failures = 0;
+  return {
+    async inspect(jpeg) {
+      if (failures >= MAX_CONSECUTIVE_FAILURES) return null;
+      const controller = new AbortController();
+      const timer = setTimeout(
+        () => controller.abort(),
+        options.timeoutMs ?? 60_000,
+      );
+      try {
+        const res = await fetchFn(`${base}/api/generate`, {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: options.model,
+            prompt: buildInspectPrompt(),
+            images: [jpeg.toString("base64")],
+            stream: false,
+            format: "json",
+            options: { temperature: 0 },
+          }),
+        });
+        if (!res.ok) {
+          failures++;
+          return null;
+        }
+        failures = 0;
+        const body = (await res.json()) as { response?: string };
+        return parseInspection(body.response ?? "");
+      } catch {
+        failures++;
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}

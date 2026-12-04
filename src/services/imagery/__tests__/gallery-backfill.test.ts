@@ -143,3 +143,35 @@ describe("backfillImages", () => {
     ).toHaveLength(0);
   });
 });
+
+describe("backfill com gerador fora do ar", () => {
+  it("não apaga a imagem existente", async () => {
+    const save = vi.fn();
+    const s = await backfillImages({
+      targets: async () => [
+        {
+          draftId: "d",
+          newsItemId: "n",
+          title: "T",
+          url: "https://site.com/m",
+          summary: "S",
+          source: "Site",
+          publishedAt: new Date(),
+          imageUrl: "https://site.com/antiga.jpg",
+          imageMeta: null,
+        },
+      ],
+      pageCandidates: async () => [],
+      select: async () => ({
+        chosen: null,
+        gallery: [],
+        rejected: [
+          { url: "(gerada)", reason: "gerador de imagens indisponível" },
+        ],
+      }),
+      save,
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(s.skipped).toBe(1);
+  });
+});

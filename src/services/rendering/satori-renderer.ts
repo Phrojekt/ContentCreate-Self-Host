@@ -11,6 +11,10 @@ import {
   IMAGE_MAX_BYTES,
 } from "@/constants/rendering";
 import { detectImageFormat, mimeOf } from "@/services/imagery/image-sniff";
+import {
+  generatedFileOf,
+  readGenerated,
+} from "@/services/imagery/generated-store";
 import { webpToJpeg } from "@/services/imagery/image-transcode";
 import { logger } from "@/lib/logger";
 import type {
@@ -265,6 +269,12 @@ export class SatoriRenderer implements PostRenderer {
   }
 
   private async fetchImageAsDataUri(url: string): Promise<string | null> {
+    // Ilustração gerada por IA (DEC-042): vem do disco, não da rede.
+    const generated = generatedFileOf(url);
+    if (generated) {
+      const data = await readGenerated(generated);
+      return data ? `data:image/jpeg;base64,${data.toString("base64")}` : null;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {

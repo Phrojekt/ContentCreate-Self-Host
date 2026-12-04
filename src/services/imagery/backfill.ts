@@ -114,6 +114,20 @@ export async function backfillImages(
       imageCandidates: pageImages,
     };
     const selection = await deps.select(item);
+    // Gerador de imagens fora do ar (DEC-042): não apaga a imagem que já existe.
+    if (
+      !selection.chosen &&
+      selection.rejected.some((r) => r.url === "(gerada)")
+    ) {
+      emit({
+        action: "skipped",
+        reason: "gerador de imagens indisponível",
+        cover: t.imageUrl,
+        galleryCount: galleryOf(t.imageMeta).gallery.length,
+        rejectedCount: selection.rejected.length,
+      });
+      continue;
+    }
     const old = parse(t.imageMeta);
     const manual = old["manual"] === true;
 
