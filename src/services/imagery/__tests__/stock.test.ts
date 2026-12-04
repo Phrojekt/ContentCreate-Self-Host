@@ -15,6 +15,7 @@ import {
 import {
   parseOpenverse,
   parsePexels,
+  parsePixabay,
   type StockPhoto,
   type StockSource,
 } from "@/services/imagery/stock-source";
@@ -96,6 +97,54 @@ describe("parsePexels", () => {
       "https://images.pexels.com/7.jpeg?auto=compress&cs=tinysrgb&w=1600",
     );
     expect(stockCredit(p!)).toBe("Foto: Bia / Pexels (Licença Pexels)");
+  });
+});
+
+describe("parsePixabay", () => {
+  it("usa a imagem grande, guarda o crédito e descarta o que é gerado por IA", () => {
+    const photos = parsePixabay({
+      hits: [
+        {
+          id: 11,
+          largeImageURL: "https://pixabay.com/get/a_1280.jpg",
+          pageURL: "https://pixabay.com/photos/a-11/",
+          imageWidth: 5000,
+          imageHeight: 3300,
+          tags: "server, data center",
+          user: "Caio",
+        },
+        {
+          id: 12,
+          largeImageURL: "https://pixabay.com/get/b_1280.jpg",
+          imageWidth: 4000,
+          imageHeight: 3000,
+          tags: "robot, ai generated",
+          user: "Dani",
+        },
+        {
+          id: 13,
+          largeImageURL: "http://inseguro/c.jpg",
+          imageWidth: 4000,
+          imageHeight: 3000,
+          tags: "chip",
+        },
+      ],
+    });
+    expect(photos).toHaveLength(1);
+    expect(photos[0]).toMatchObject({
+      id: "pixabay:11",
+      provider: "Pixabay",
+      author: "Caio",
+      license: "Licença Pixabay",
+    });
+    expect(stockCredit(photos[0]!)).toBe(
+      "Foto: Caio / Pixabay (Licença Pixabay)",
+    );
+  });
+
+  it("resposta inválida vira lista vazia", () => {
+    expect(parsePixabay(null)).toEqual([]);
+    expect(parsePixabay("Invalid API key")).toEqual([]);
   });
 });
 

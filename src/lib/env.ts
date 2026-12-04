@@ -61,6 +61,8 @@ const envSchema = z.object({
   IMAGE_SOURCE: z.enum(["stock", "generated", "news"]).default("stock"),
   // Pexels (chave gratuita em pexels.com/api). Sem chave, só Openverse (CC0/domínio público).
   PEXELS_API_KEY: z.string().min(10).optional(),
+  // Pixabay (chave gratuita, aparece na hora em pixabay.com/api/docs/ após o cadastro).
+  PIXABAY_API_KEY: z.string().min(10).optional(),
   // Tratamento editorial da foto de banco: natural (cor contida) | mono (P&B, estilo jornal).
   STOCK_TREATMENT: z.enum(["natural", "mono"]).default("natural"),
   COMFYUI_URL: z.string().url().optional(), // default http://127.0.0.1:8188

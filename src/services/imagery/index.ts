@@ -52,6 +52,7 @@ import { ollamaStockQueryWriter } from "./stock-query";
 import {
   OpenverseSource,
   PexelsSource,
+  PixabaySource,
   type StockSource,
 } from "./stock-source";
 
@@ -114,13 +115,16 @@ export function buildGeneratedSelector(): ImageSelector {
         };
 }
 
-/** Seletor do modo BANCO DE IMAGENS (DEC-043): Pexels (com chave) → Openverse. */
+/** Seletor do modo BANCO DE IMAGENS (DEC-043): Pexels → Pixabay (com chave) → Openverse. */
 export function buildStockSelector(
   options: { shuffle?: boolean } = {},
 ): ImageSelector {
   const sources: StockSource[] = [
     ...(env.PEXELS_API_KEY
       ? [new PexelsSource({ apiKey: env.PEXELS_API_KEY })]
+      : []),
+    ...(env.PIXABAY_API_KEY
+      ? [new PixabaySource({ apiKey: env.PIXABAY_API_KEY })]
       : []),
     new OpenverseSource(),
   ];

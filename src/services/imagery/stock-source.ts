@@ -172,6 +172,65 @@ export class PexelsSource implements StockSource {
   }
 }
 
+/**
+ * Resposta do Pixabay → fotos (`largeImageURL`, 1280px). Descarta o que o
+ * próprio banco marca como gerado por IA: o objetivo é foto de verdade.
+ */
+export function parsePixabay(body: unknown): StockPhoto[] {
+  const hits = (body as { hits?: unknown[] } | null)?.hits;
+  if (!Array.isArray(hits)) return [];
+  const out: StockPhoto[] = [];
+  for (const raw of hits) {
+    const h = raw as Record<string, unknown>;
+    const url = str(h["largeImageURL"]);
+    const tags = str(h["tags"]);
+    if (!/^https:\/\//.test(url)) continue;
+    if (/\bai[- ]generated\b|\bgenerative\b/i.test(tags)) continue;
+    out.push({
+      id: `pixabay:${num(h["id"])}`,
+      url,
+      pageUrl: str(h["pageURL"]),
+      width: num(h["imageWidth"]),
+      height: num(h["imageHeight"]),
+      alt: tags,
+      author: str(h["user"]),
+      provider: "Pixabay",
+      license: "Licença Pixabay",
+    });
+  }
+  return out;
+}
+
+export class PixabaySource implements StockSource {
+  readonly id = "pixabay";
+  constructor(
+    private readonly options: { apiKey: string; fetchFn?: typeof fetch },
+  ) {}
+
+  async search(
+    query: string,
+    options: { orientation: StockOrientation; perPage: number },
+  ): Promise<StockPhoto[]> {
+    const params = new URLSearchParams({
+      key: this.options.apiKey,
+      q: query,
+      image_type: "photo",
+      safesearch: "true",
+      min_width: "900",
+      per_page: String(Math.max(3, Math.min(50, options.perPage))),
+    });
+    if (options.orientation === "landscape") {
+      params.set("orientation", "horizontal");
+    }
+    const body = await getJson(
+      `https://pixabay.com/api/?${params}`,
+      {},
+      this.options.fetchFn,
+    );
+    return body === null ? [] : parsePixabay(body);
+  }
+}
+
 async function getJson(
   url: string,
   headers: Record<string, string>,
