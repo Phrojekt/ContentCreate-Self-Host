@@ -8,6 +8,7 @@ import type {
   TemplateStyle,
   TemplateVariant,
 } from "@/types";
+import { isEcho, leadEchoesBody, pickTeaser } from "./text-echo";
 
 export interface BuildSlidesInput {
   /** Manchete — vira a CAPA do carrossel. */
@@ -41,14 +42,29 @@ function stripSourceCredit(caption: string): string {
 }
 
 /**
- * Extrai a primeira frase da legenda como teaser para a capa.
- * Trunca em 180 chars para não sobrecarregar o layout.
+ * Subtítulo da capa: a 1ª frase da legenda que não repete a manchete
+ * (trunca em 180 chars para não sobrecarregar o layout).
  */
-function extractTeaser(caption: string): string {
-  const text = stripSourceCredit(caption);
-  const match = text.match(/^[^.!?]+[.!?]*/);
-  const sentence = (match?.[0] ?? "").trim();
-  return sentence.length > 180 ? `${sentence.slice(0, 177)}…` : sentence;
+function extractTeaser(title: string, caption: string): string {
+  return pickTeaser(title, stripSourceCredit(caption), 180);
+}
+
+/**
+ * Tira as camadas repetidas de um slide de texto (contexto/fechamento):
+ * gancho que repete a manchete da capa ou a 1ª frase do próprio parágrafo, e
+ * rótulo que repete o gancho. O texto do parágrafo nunca é mexido.
+ */
+function withoutEchoes(slide: SlideContent, title: string): SlideContent {
+  const t = slide.slideType;
+  if (t !== undefined && t !== "context" && t !== "closing") return slide;
+  let lead = slide.lead.trim();
+  if (lead && (isEcho(lead, title) || leadEchoesBody(lead, slide.body))) {
+    lead = "";
+  }
+  const eyebrow = slide.eyebrow?.trim();
+  const out: SlideContent = { ...slide, lead };
+  if (eyebrow && lead && isEcho(eyebrow, lead)) delete out.eyebrow;
+  return out;
 }
 
 /** Divide um texto em blocos por frases, sem ultrapassar `maxChars` por bloco. */
@@ -95,7 +111,9 @@ export function buildCarouselSlides(
     CAROUSEL_MAX_SLIDES,
   );
 
-  const fromLlm = (input.slides ?? []).filter((s) => s.body.trim().length > 0);
+  const fromLlm = (input.slides ?? [])
+    .filter((s) => s.body.trim().length > 0)
+    .map((s) => withoutEchoes(s, input.shortTitle));
   // Sem slides do LLM → divide a legenda em parágrafos (sem gancho).
   const bodyContent: SlideContent[] =
     fromLlm.length > 0
@@ -113,7 +131,7 @@ export function buildCarouselSlides(
     ...(input.style ? { style: input.style } : {}),
     ...(input.handle ? { handle: input.handle } : {}),
   };
-  const teaser = extractTeaser(input.caption);
+  const teaser = extractTeaser(input.shortTitle, input.caption);
   const hashtagsProp =
     input.hashtags && input.hashtags.length > 0
       ? { hashtags: input.hashtags }

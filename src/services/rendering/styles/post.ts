@@ -3,7 +3,7 @@
 // "fio" de comentário, muito lido no feed. Genérico de propósito: não imita
 // a interface de nenhuma rede específica (sem selo, logotipo ou botões).
 
-import { DIMENSIONS } from "@/constants/rendering";
+import { DIMENSIONS, SUPPORT_PHOTO_HEIGHT } from "@/constants/rendering";
 import type { PostData, PostFormat, RenderTheme } from "@/types";
 import {
   box,
@@ -150,7 +150,16 @@ export function buildPost(
     content = box({ flexDirection: "column" }, kids);
   } else if (archetype === "context" || archetype === "closing") {
     // Gancho + parágrafo como UM texto corrido (é um post, não um slide).
-    const fitted = fitSlideText(data.lead ?? "", data.body ?? "");
+    // A foto de apoio (DEC-037) entra como anexo do post, abaixo do texto.
+    const photo =
+      archetype === "context" && data.supportImageUrl
+        ? data.supportImageUrl
+        : undefined;
+    const fitted = fitSlideText(data.lead ?? "", data.body ?? "", {
+      withPhoto: Boolean(photo),
+      format,
+      width: inner,
+    });
     const size = fitted.bodySize;
     const kids: TemplateNode[] = [];
     if (data.eyebrow?.trim()) kids.push(eyebrowNode(data.eyebrow, p, o));
@@ -172,6 +181,18 @@ export function buildPost(
         color: p.ink,
       }),
     );
+    if (photo && !fitted.dropPhoto) {
+      kids.push(
+        image(photo, {
+          width: inner,
+          height: SUPPORT_PHOTO_HEIGHT[format],
+          borderRadius: 24,
+          marginTop: 10,
+          border: `1px solid ${p.line}`,
+          flexShrink: 0,
+        }),
+      );
+    }
     content = box({ flexDirection: "column", gap: 20 }, kids);
   } else {
     content = archetypeBody(data, archetype, format, p, o).node;

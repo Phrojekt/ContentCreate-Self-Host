@@ -148,3 +148,34 @@ describe("contratos do estilo", () => {
     );
   });
 });
+
+function hasImage(node: TemplateNode, src: string): boolean {
+  if (node.type === "img" && node.props.src === src) return true;
+  const c = node.props.children;
+  return Array.isArray(c) ? c.some((k) => hasImage(k, src)) : false;
+}
+
+describe("foto de apoio nos slides de contexto (DEC-037)", () => {
+  const photo = "data:image/jpeg;base64,AAAA";
+  for (const style of TEMPLATE_STYLES) {
+    it(`${style.id} mostra a foto interna no retrato`, () => {
+      const tree = buildTemplate(
+        {
+          shortTitle: "Telegram lança feed",
+          sourceCredit: "Fonte",
+          date: "03/12/2026",
+          style: style.id,
+          slideType: "context",
+          eyebrow: "NOVO FEED",
+          lead: "Feed sem algoritmo",
+          body: "O Telegram lançou um feed de notícias sem algoritmo viciante. A ideia é informar sem prender a atenção.",
+          supportImageUrl: photo,
+          position: { index: 2, total: 5 },
+        },
+        "portrait",
+        theme,
+      );
+      expect(hasImage(tree, photo)).toBe(true);
+    });
+  }
+});
