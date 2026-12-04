@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  NewImageRequest,
+  type NewImageResponse,
+} from "@/components/ui/new-image-request";
 import type { PostImageChoice } from "@/types";
 
 export type PhotoOption = Pick<PostImageChoice, "url" | "credit" | "alt">;
@@ -13,15 +17,23 @@ const tile =
  * `value`: ausente = automática; `null` = sem foto; URL = escolhida.
  */
 export function SlidePhotoPicker({
+  draftId,
+  slideText,
   value,
   options,
   loading,
   onChange,
+  onAdded,
 }: {
+  draftId: string;
+  /** Gancho/texto do slide: base da busca quando a descrição fica vazia. */
+  slideText: string;
   value: string | null | undefined;
   options: PhotoOption[];
   loading: boolean;
   onChange: (next: string | null | undefined) => void;
+  /** Imagens novas entraram no rascunho (recarregar a lista). */
+  onAdded: (result: NewImageResponse) => void;
 }) {
   const ring = (on: boolean) =>
     on
@@ -85,13 +97,31 @@ export function SlidePhotoPicker({
         {loading
           ? "Carregando imagens…"
           : options.length === 0
-            ? "Este rascunho ainda não tem imagens próprias — use “Buscar nova imagem” na capa."
+            ? "Este rascunho ainda não tem imagens próprias — peça uma abaixo."
             : value === undefined
               ? "Automática: a esteira escolhe a foto que mais combina com o texto (slides seguidos não repetem foto)."
               : value === null
                 ? "Este slide sai só com texto."
                 : (chosen?.credit ?? "Foto escolhida.")}
       </span>
+      <details className="rounded-xl border border-line-soft px-3 py-2">
+        <summary className="cursor-pointer text-[13px] font-medium text-ink">
+          Pedir imagem nova para este slide
+        </summary>
+        <div className="pt-2">
+          <NewImageRequest
+            draftId={draftId}
+            target="gallery"
+            placeholder="Descreva (opcional) — vazio usa o texto do slide"
+            hint={slideText}
+            onDone={(res) => {
+              onAdded(res);
+              // A nova já fica escolhida para este slide.
+              if (res.added[0]) onChange(res.added[0].url);
+            }}
+          />
+        </div>
+      </details>
     </div>
   );
 }

@@ -30,15 +30,33 @@ const putSchema = z.union([
   z.object({ support: z.boolean() }),
 ]);
 
-/** Busca uma nova imagem própria (banco de imagens ou IA). Pode levar até 2 minutos. */
+const postSchema = z.object({
+  /** Banco de imagens (foto real) ou IA local. Ausente → segue IMAGE_SOURCE. */
+  mode: z.enum(["stock", "generated"]).optional(),
+  /** O que procurar/desenhar. Vazio → assunto da notícia. */
+  prompt: z.string().trim().max(300).optional(),
+  /** `cover` troca a capa; `gallery` só acrescenta opções. */
+  target: z.enum(["cover", "gallery"]).optional(),
+});
+
+/**
+ * Busca/gera imagens próprias NOVAS e soma às do rascunho (não apaga as
+ * anteriores). Pode levar até 2 minutos (IA local: ~30 s por imagem).
+ */
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id } = await context.params;
-    const chosen = await regenerateDraftImage(id, buildDraftImageDeps());
-    return NextResponse.json({ ok: true, chosen });
+    const raw: unknown = await request.json().catch(() => ({}));
+    const body = postSchema.parse(raw ?? {});
+    const result = await regenerateDraftImage(id, buildDraftImageDeps(), {
+      ...(body.mode ? { mode: body.mode } : {}),
+      ...(body.prompt ? { prompt: body.prompt } : {}),
+      ...(body.target ? { target: body.target } : {}),
+    });
+    return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     return toErrorResponse(error);
   }

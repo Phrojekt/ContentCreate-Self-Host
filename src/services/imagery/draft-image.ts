@@ -5,11 +5,9 @@
 // não oferece nem permite o uso de imagem de terceiros (direito de imagem).
 // A regra vale no servidor, não só na tela.
 
-import { galleryOf } from "@/lib/cover-image";
 import { AppError } from "@/lib/errors";
 import type { ImageSelection, NewsItem, PostImageChoice } from "@/types";
 import { isGeneratedUrl } from "./generated-store";
-import { imageMetaOf } from "./image-selector";
 
 export interface DraftImageContext {
   status: string;
@@ -32,7 +30,9 @@ export interface DraftImageDeps {
     imageMeta: unknown,
   ) => Promise<void>;
   /** Busca imagem própria (banco ou IA). Ausente → sem "buscar nova". */
-  generate?: (item: NewsItem) => Promise<ImageSelection>;
+  generate?: (item: NewsItem, mode: ImageMode) => Promise<ImageSelection>;
+  /** Modo usado quando o pedido não diz qual (segue `IMAGE_SOURCE`). */
+  defaultMode?: ImageMode;
   now?: () => Date;
 }
 
@@ -215,38 +215,104 @@ export async function setDraftSupportPhotos(
   });
 }
 
-/** Busca uma NOVA imagem própria (banco ou IA) para o rascunho (capa + galeria). */
+/** De onde vem a imagem nova: banco de imagens (foto real) ou IA local (ComfyUI). */
+export type ImageMode = "stock" | "generated";
+
+export interface NewImageRequest {
+  mode?: ImageMode;
+  /** O que procurar/desenhar, em palavras do usuário. Vazio → assunto da notícia. */
+  prompt?: string;
+  /**
+   * `cover`: a primeira imagem nova vira a capa (a antiga vai para a galeria).
+   * `gallery`: só acrescenta opções (a capa fica) — usado por slide no editor.
+   */
+  target?: "cover" | "gallery";
+}
+
+export interface NewImageResult {
+  chosen: PostImageChoice | null;
+  /** Imagens novas que entraram no rascunho (já próprias, com crédito). */
+  added: PostImageChoice[];
+}
+
+/** Teto de imagens guardadas por rascunho (as mais antigas saem primeiro). */
+export const DRAFT_IMAGES_MAX = 15;
+
+/**
+ * Busca imagens NOVAS (banco ou IA) e as SOMA às do rascunho — nunca apaga as
+ * anteriores (o humano escolhe depois). Com `prompt`, procura/desenha o que a
+ * pessoa descreveu em vez do assunto da notícia.
+ */
 export async function regenerateDraftImage(
   draftId: string,
   deps: DraftImageDeps,
-): Promise<PostImageChoice | null> {
+  request: NewImageRequest = {},
+): Promise<NewImageResult> {
   const ctx = await loadEditable(draftId, deps);
   if (!deps.generate) {
     throw new AppError(
-      "A busca de imagem própria está desligada (IMAGE_SOURCE=news).",
+      "A busca de imagem própria está desligada.",
       409,
       "IMAGE_GENERATION_OFF",
     );
   }
-  const selection = await deps.generate({
-    title: ctx.title,
-    summary: ctx.summary,
-    url: ctx.url,
-    canonicalUrl: ctx.url,
-    source: ctx.source,
-    publishedAt: ctx.publishedAt,
-  });
-  if (!selection.chosen) {
+  const mode = request.mode ?? deps.defaultMode ?? "stock";
+  const prompt = request.prompt?.trim().replace(/\s+/g, " ").slice(0, 300);
+  const selection = await deps.generate(
+    {
+      title: prompt || ctx.title,
+      summary: prompt || ctx.summary,
+      url: ctx.url,
+      canonicalUrl: ctx.url,
+      source: ctx.source,
+      publishedAt: ctx.publishedAt,
+    },
+    mode,
+  );
+
+  const { chosen: oldCover, gallery: oldGallery } = ownChoicesOf(ctx.imageMeta);
+  const existing = [...(oldCover ? [oldCover] : []), ...oldGallery];
+  const seen = new Set(
+    existing.flatMap((c) => [c.url, ...(c.sourcePage ? [c.sourcePage] : [])]),
+  );
+  // Só imagem própria e que o rascunho ainda não tem (mesma foto do banco = mesma página).
+  const added = [selection.chosen, ...selection.gallery].filter(
+    (c): c is PostImageChoice =>
+      c !== null &&
+      isOwnImage(c) &&
+      !seen.has(c.url) &&
+      !(c.sourcePage && seen.has(c.sourcePage)),
+  );
+  if (added.length === 0) {
     throw new AppError(
-      "Não encontrei uma imagem nova agora — o banco de imagens (ou o ComfyUI) está fora do ar?",
+      mode === "generated"
+        ? "A IA local não gerou imagem agora. O ComfyUI está aberto (run_nvidia_gpu.bat)?"
+        : "Não achei foto nova no banco de imagens para esse pedido. Tente descrever de outro jeito.",
       503,
       "IMAGE_GENERATOR_UNAVAILABLE",
     );
   }
-  const { supportOff } = galleryOf(ctx.imageMeta);
-  await deps.save(ctx.newsItemId, selection.chosen.url, {
-    ...imageMetaOf(selection, (deps.now ?? (() => new Date()))()),
+
+  const coverIsOwn = oldCover !== null && ctx.imageUrl === oldCover.url;
+  const toCover = request.target !== "gallery" || !coverIsOwn;
+  const cover = toCover ? added[0]! : oldCover;
+  const gallery = [
+    ...(toCover && oldCover ? [oldCover] : []),
+    ...oldGallery,
+    ...(toCover ? added.slice(1) : added),
+  ]
+    .filter((c) => c.url !== cover.url)
+    .slice(-(DRAFT_IMAGES_MAX - 1));
+
+  const { supportOff } = parseSupportOff(ctx.imageMeta);
+  const now = (deps.now ?? (() => new Date()))();
+  await deps.save(ctx.newsItemId, cover.url, {
+    checkedAt: now.toISOString(),
+    chosen: cover,
+    rejected: selection.rejected.slice(0, 10),
+    ...(toCover ? {} : { manual: true }),
+    gallery,
     ...(supportOff ? { supportOff: true } : {}),
   });
-  return selection.chosen;
+  return { chosen: cover, added };
 }

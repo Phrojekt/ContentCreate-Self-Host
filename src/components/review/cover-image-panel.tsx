@@ -5,6 +5,7 @@ import { useState } from "react";
 import { BusyLabel } from "@/components/ui/busy-label";
 import { callApi } from "@/components/ui/client-api";
 import { Dialog } from "@/components/ui/dialog";
+import { NewImageRequest } from "@/components/ui/new-image-request";
 import { IMAGE_ORIGIN_LABEL, type CoverImageInfo } from "@/lib/cover-image";
 import type { PostImageChoice } from "@/types";
 
@@ -74,20 +75,6 @@ export function CoverImagePanel({
   const [error, setError] = useState<string | null>(null);
   const [showRejected, setShowRejected] = useState(false);
   const [supportBusy, setSupportBusy] = useState(false);
-  const [generating, setGenerating] = useState(false);
-
-  async function generateNew() {
-    setGenerating(true);
-    setError(null);
-    try {
-      await callApi(`/api/drafts/${draftId}/image`, { method: "POST" });
-      onChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha ao gerar.");
-    } finally {
-      setGenerating(false);
-    }
-  }
 
   async function toggleSupport() {
     setSupportBusy(true);
@@ -207,23 +194,19 @@ export function CoverImagePanel({
       )}
 
       {editable && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-2.5">
-          <span className="text-[13px] text-muted">
-            Foto de banco gratuito (licença de uso) ou ilustração própria —
-            nunca a foto do portal.
+        <div className="flex flex-col gap-2 border-t border-line-soft pt-2.5">
+          <span className="text-[13px] font-medium text-ink">
+            Nova imagem para a capa{" "}
+            <span className="font-normal text-muted">
+              — própria, nunca a foto do portal
+            </span>
           </span>
-          <button
-            type="button"
-            disabled={generating}
-            onClick={() => void generateNew()}
-            className="h-8 rounded-[8px] border border-line-field bg-surface px-3 text-[13px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
-          >
-            <BusyLabel
-              busy={generating}
-              label="Buscar nova imagem"
-              busyLabel="Buscando… (até 2 min)"
-            />
-          </button>
+          <NewImageRequest
+            draftId={draftId}
+            target="cover"
+            placeholder="Descreva a imagem (opcional) — ex.: celular com feed de notícias"
+            onDone={() => onChanged()}
+          />
           {error && !open && (
             <p role="alert" className="m-0 w-full text-[13px] text-discard">
               {error}
@@ -344,8 +327,9 @@ export function CoverImagePanel({
           )}
           {data && data.options.length === 0 && (
             <p className="m-0 text-sm text-muted">
-              Este rascunho não tem outra imagem própria. Use “Buscar nova
-              imagem” para trazer mais opções, ou fique sem foto.
+              Este rascunho não tem outra imagem própria. Feche e use “Buscar no
+              banco” ou “Gerar com IA” para trazer mais opções, ou fique sem
+              foto.
             </p>
           )}
           {data && data.options.length > 0 && (

@@ -85,7 +85,9 @@ export function buildImageGenerator(): ImageGenerator | undefined {
 }
 
 /** Seletor do modo GERADO (DEC-042): ilustração própria, nunca a foto do portal. */
-export function buildGeneratedSelector(): ImageSelector {
+export function buildGeneratedSelector(
+  options: { supportCount?: number } = {},
+): ImageSelector {
   const generator = buildImageGenerator();
   const concepts = ollamaConceptWriter({
     model: env.OLLAMA_MODEL ?? "qwen2.5:7b",
@@ -103,7 +105,7 @@ export function buildGeneratedSelector(): ImageSelector {
       ? selectGeneratedImage(item, {
           generator,
           concepts,
-          supportCount: env.IMAGE_GEN_SUPPORT,
+          supportCount: options.supportCount ?? env.IMAGE_GEN_SUPPORT,
           ...(inspector ? { inspector } : {}),
         })
       : {
@@ -156,18 +158,20 @@ export function buildImageSelector(): ImageSelector {
 }
 
 /**
- * Composição default da troca manual de foto (Revisão — DEC-034/045). A Revisão
- * só trabalha com imagem PRÓPRIA: o "buscar nova" usa a IA local quando
- * IMAGE_SOURCE=generated e o banco de imagens em todos os outros casos
- * (inclusive IMAGE_SOURCE=news, que vale só para a esteira automática).
+ * Composição default da troca manual de foto (Revisão/editor — DEC-034/045).
+ * Só imagem PRÓPRIA: o pedido escolhe banco de imagens ou IA local (ComfyUI);
+ * sem escolha, segue IMAGE_SOURCE (generated → IA; o resto → banco).
+ * Seletores criados só quando pedidos (o da IA lê o workflow do disco).
  */
 export function buildDraftImageDeps(): DraftImageDeps {
   return {
     load: getDraftImageContext,
     save: saveNewsItemImage,
-    generate:
-      env.IMAGE_SOURCE === "generated"
-        ? buildGeneratedSelector()
-        : buildStockSelector({ shuffle: true }),
+    defaultMode: env.IMAGE_SOURCE === "generated" ? "generated" : "stock",
+    generate: (item, mode) =>
+      mode === "generated"
+        ? // Pedido manual: 1 imagem (~30 s), não a capa + apoio da esteira.
+          buildGeneratedSelector({ supportCount: 0 })(item)
+        : buildStockSelector({ shuffle: true })(item),
   };
 }

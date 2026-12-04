@@ -822,6 +822,17 @@ export function DraftEditor({
 
                 {(slide.slideType ?? "context") === "context" && (
                   <SlidePhotoPicker
+                    draftId={id}
+                    slideText={`${slide.lead} ${slide.body}`.trim()}
+                    onAdded={(res) => {
+                      setPhotos((prev) => [
+                        ...prev,
+                        ...res.added.filter(
+                          (a) => !prev.some((p) => p.url === a.url),
+                        ),
+                      ]);
+                      loadPhotos();
+                    }}
                     value={slide.photo}
                     options={photos}
                     loading={photosLoading}

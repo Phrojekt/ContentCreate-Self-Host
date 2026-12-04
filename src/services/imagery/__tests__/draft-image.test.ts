@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   isOwnImage,
   listDraftImageOptions,
+  regenerateDraftImage,
   setDraftImage,
   type DraftImageContext,
   type DraftImageDeps,
@@ -215,5 +216,79 @@ describe("setDraftImage", () => {
     await expect(setDraftImage("d1", G1.url, d)).rejects.toMatchObject({
       statusCode: 409,
     });
+  });
+});
+
+describe("regenerateDraftImage (pedir imagem nova)", () => {
+  const N1 = own("1111111111111111", { sourcePage: "https://pixabay.com/p/1" });
+  const N2 = own("2222222222222222", { sourcePage: "https://pixabay.com/p/2" });
+  const gen = (chosen: unknown, gallery: unknown[] = []) =>
+    vi.fn().mockResolvedValue({ chosen, gallery, rejected: [] });
+
+  it("capa: a nova vira capa e as antigas continuam (nada é apagado)", async () => {
+    const generate = gen(N1, [N2]);
+    const d = deps({ generate });
+    const res = await regenerateDraftImage("d1", d, { mode: "stock" });
+    expect(res.chosen?.url).toBe(N1.url);
+    expect(res.added.map((a) => a.url)).toEqual([N1.url, N2.url]);
+    const { url, meta: m } = saved(d);
+    expect(url).toBe(N1.url);
+    expect((m["gallery"] as { url: string }[]).map((g) => g.url)).toEqual([
+      COVER.url,
+      G1.url,
+      G2.url,
+      N2.url,
+    ]);
+    expect(generate.mock.calls[0]![1]).toBe("stock");
+  });
+
+  it("galeria: a capa fica e as novas entram no fim (para o slide escolher)", async () => {
+    const d = deps({ generate: gen(N1) });
+    await regenerateDraftImage("d1", d, {
+      mode: "generated",
+      target: "gallery",
+      prompt: "  celular   com feed  ",
+    });
+    const { url, meta: m } = saved(d);
+    expect(url).toBe(COVER.url);
+    expect((m["gallery"] as { url: string }[]).at(-1)?.url).toBe(N1.url);
+    const call = (d.generate as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(call[0].title).toBe("celular com feed");
+    expect(call[1]).toBe("generated");
+  });
+
+  it("sem descrição usa o assunto da notícia e o modo padrão", async () => {
+    const d = deps({ generate: gen(N1), defaultMode: "generated" });
+    await regenerateDraftImage("d1", d);
+    const call = (d.generate as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(call[0].title).toBe("Nvidia lança chip Blackwell");
+    expect(call[1]).toBe("generated");
+  });
+
+  it("ignora o que não é próprio ou que o rascunho já tem", async () => {
+    const external = { ...N1, url: "https://cdn.x.com/a.jpg" };
+    const repeated = own("3333333333333333", {
+      sourcePage: "https://pixabay.com/p/9",
+    });
+    const d = deps({
+      load: vi.fn().mockResolvedValue(
+        ctx({
+          imageMeta: meta({
+            gallery: [{ ...G1, sourcePage: "https://pixabay.com/p/9" }],
+          }),
+        }),
+      ),
+      generate: gen(external, [repeated, N2]),
+    });
+    const res = await regenerateDraftImage("d1", d);
+    expect(res.added.map((a) => a.url)).toEqual([N2.url]);
+  });
+
+  it("nada novo → erro claro, sem gravar", async () => {
+    const d = deps({ generate: gen(null) });
+    await expect(
+      regenerateDraftImage("d1", d, { mode: "generated" }),
+    ).rejects.toMatchObject({ statusCode: 503 });
+    expect(d.save).not.toHaveBeenCalled();
   });
 });
