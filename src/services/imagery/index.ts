@@ -31,11 +31,14 @@ export { extractImageCandidates } from "./image-candidates";
 export { detectImageFormat, mimeOf, readImageDimensions } from "./image-sniff";
 
 /** Juiz visual (DEC-041): ligado por padrão; OLLAMA_VISION_MODEL=off desliga. */
-export function buildImageJudge(): ImageJudge | undefined {
+export function buildImageJudge(
+  mode: "news" | "stock" = "news",
+): ImageJudge | undefined {
   const model = resolveVisionModel(env.OLLAMA_VISION_MODEL);
   if (!model) return undefined;
   return new OllamaVisionJudge({
     model,
+    mode,
     ...(env.OLLAMA_URL ? { baseUrl: env.OLLAMA_URL } : {}),
   });
 }
@@ -44,6 +47,13 @@ import { ComfyUiGenerator, type ImageGenerator } from "./comfyui-generator";
 import { ollamaImageInspector } from "./ollama-vision-judge";
 import { ollamaConceptWriter } from "./concept-writer";
 import { selectGeneratedImage } from "./generated-selector";
+import { selectStockImage } from "./stock-selector";
+import { ollamaStockQueryWriter } from "./stock-query";
+import {
+  OpenverseSource,
+  PexelsSource,
+  type StockSource,
+} from "./stock-source";
 
 export type ImageSelector = (item: NewsItem) => Promise<ImageSelection>;
 
@@ -104,7 +114,37 @@ export function buildGeneratedSelector(): ImageSelector {
         };
 }
 
+/** Seletor do modo BANCO DE IMAGENS (DEC-043): Pexels (com chave) → Openverse. */
+export function buildStockSelector(
+  options: { shuffle?: boolean } = {},
+): ImageSelector {
+  const sources: StockSource[] = [
+    ...(env.PEXELS_API_KEY
+      ? [new PexelsSource({ apiKey: env.PEXELS_API_KEY })]
+      : []),
+    new OpenverseSource(),
+  ];
+  const queries = ollamaStockQueryWriter({
+    model: env.OLLAMA_MODEL ?? "qwen2.5:7b",
+    ...(env.OLLAMA_URL ? { baseUrl: env.OLLAMA_URL } : {}),
+  });
+  const judge = buildImageJudge("stock");
+  // Vive enquanto o seletor vive (uma rodada da esteira): sem foto repetida entre posts.
+  const recent = new Set<string>();
+  return (item) =>
+    selectStockImage(item, {
+      sources,
+      queries,
+      supportCount: env.IMAGE_GEN_SUPPORT,
+      treatment: env.STOCK_TREATMENT,
+      ...(judge ? { judge } : {}),
+      ...(options.shuffle ? { shuffle: true } : {}),
+      recent,
+    });
+}
+
 export function buildImageSelector(): ImageSelector {
+  if (env.IMAGE_SOURCE === "stock") return buildStockSelector();
   if (env.IMAGE_SOURCE === "generated") return buildGeneratedSelector();
   const judge = buildImageJudge();
   return (item) => selectPostImage(item, judge ? { judge } : {});
@@ -120,6 +160,8 @@ export function buildDraftImageDeps(): DraftImageDeps {
     save: saveNewsItemImage,
     ...(env.IMAGE_SOURCE === "generated"
       ? { generate: buildGeneratedSelector() }
-      : {}),
+      : env.IMAGE_SOURCE === "stock"
+        ? { generate: buildStockSelector({ shuffle: true }) }
+        : {}),
   };
 }

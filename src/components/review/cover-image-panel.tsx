@@ -189,7 +189,8 @@ export function CoverImagePanel({
       {editable && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-2.5">
           <span className="text-[13px] text-muted">
-            Ilustração própria por IA local — evita usar foto de terceiros.
+            Foto de banco gratuito (licença de uso) ou ilustração própria —
+            nunca a foto do portal.
           </span>
           <button
             type="button"
@@ -199,8 +200,8 @@ export function CoverImagePanel({
           >
             <BusyLabel
               busy={generating}
-              label="Gerar nova ilustração"
-              busyLabel="Gerando… (até 2 min)"
+              label="Buscar nova imagem"
+              busyLabel="Buscando… (até 2 min)"
             />
           </button>
           {error && !open && (

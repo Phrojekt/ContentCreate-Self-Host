@@ -55,14 +55,18 @@ const envSchema = z.object({
   // heurística (formato real, resolução, proporção, relevância do alt).
   OLLAMA_VISION_MODEL: z.string().optional(),
 
-  // Origem das imagens dos posts (DEC-042): "generated" = ilustração própria
-  // gerada por IA local (ComfyUI), sem reaproveitar foto de portal; "news" = foto
-  // da matéria validada (DEC-034). Default: generated.
-  IMAGE_SOURCE: z.enum(["generated", "news"]).default("generated"),
+  // Origem das imagens dos posts: "stock" = foto real de banco gratuito com
+  // licença de uso e edição, tratada (DEC-043); "generated" = ilustração por IA
+  // local (ComfyUI, DEC-042); "news" = foto da matéria validada (DEC-034).
+  IMAGE_SOURCE: z.enum(["stock", "generated", "news"]).default("stock"),
+  // Pexels (chave gratuita em pexels.com/api). Sem chave, só Openverse (CC0/domínio público).
+  PEXELS_API_KEY: z.string().min(10).optional(),
+  // Tratamento editorial da foto de banco: natural (cor contida) | mono (P&B, estilo jornal).
+  STOCK_TREATMENT: z.enum(["natural", "mono"]).default("natural"),
   COMFYUI_URL: z.string().url().optional(), // default http://127.0.0.1:8188
   // Workflow (JSON, formato API do ComfyUI) com {{PROMPT}} {{WIDTH}} {{HEIGHT}} {{SEED}}.
   COMFYUI_WORKFLOW: z.string().optional(), // default config/comfyui-flux-schnell.workflow.json
-  // Imagens de apoio por post, além da capa (0–3). Cada uma leva ~20–40 s na GPU.
+  // Imagens de apoio por post, além da capa (0–3), nos modos stock e generated.
   IMAGE_GEN_SUPPORT: z.coerce.number().int().min(0).max(3).default(2),
   IMAGE_GEN_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
 

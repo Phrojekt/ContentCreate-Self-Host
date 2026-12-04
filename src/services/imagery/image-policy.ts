@@ -145,6 +145,7 @@ const ORIGIN_WEIGHT: Record<ImageOrigin, number> = {
   article: 16,
   link: 12,
   generated: 30,
+  stock: 28,
 };
 
 /** Palavras vazias (PT/EN) ignoradas na relevância. */

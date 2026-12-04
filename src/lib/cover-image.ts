@@ -69,6 +69,7 @@ export const IMAGE_ORIGIN_LABEL: Record<ImageOrigin, string> = {
   article: "corpo da matéria",
   link: "imagem indicada",
   generated: "ilustração gerada por IA",
+  stock: "foto de banco de imagens",
 };
 
 function str(v: unknown): string | null {

@@ -11,6 +11,11 @@ export interface OllamaVisionJudgeOptions {
   baseUrl?: string;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
+  /**
+   * "news" (padrão): foto da matéria, tem de MOSTRAR o assunto.
+   * "stock": foto de banco (DEC-043), basta ILUSTRAR o tema com sobriedade.
+   */
+  mode?: "news" | "stock";
 }
 
 /** Prompt do juiz — critérios editoriais e de privacidade, resposta em JSON. */
@@ -30,6 +35,31 @@ REPROVE se a imagem for:
 
 APROVE se mostrar o assunto, o produto, a empresa, o lugar ou a pessoa pública da notícia,
 ou uma ilustração editorial claramente ligada ao tema.
+
+Responda SÓ com JSON: {"adequada": true|false, "motivo": "<até 12 palavras, em português>"}`;
+}
+
+/**
+ * Prompt do juiz para foto de BANCO DE IMAGEM (DEC-043): foto ilustrativa é o
+ * esperado; reprova o que pareceria propaganda, render ou texto/logo de marca.
+ */
+export function buildStockJudgePrompt(title: string, summary: string): string {
+  return `Você é editor de fotografia de um perfil de notícias de tecnologia no Instagram.
+A imagem anexada vem de um banco de imagens gratuito e vai ILUSTRAR o post abaixo, como um jornal faz com foto de arquivo.
+
+Manchete: ${title}
+Resumo: ${summary.slice(0, 400)}
+
+APROVE se for uma FOTOGRAFIA real, nítida e profissional cujo tema combine com o assunto
+(o setor, a atividade, o tipo de objeto ou de ambiente: chips, computadores, celulares,
+escritórios, pessoas trabalhando com tecnologia, data centers etc.).
+
+REPROVE se:
+- for render 3D, arte digital, ilustração ou montagem (não é foto);
+- tiver logotipo, marca ou texto legível em destaque;
+- o tema não tiver nada a ver com o assunto (ex.: comida, paisagem, animal numa notícia de chips);
+- for borrada, escura demais, cheia de filtro ou com cara de anúncio;
+- tiver conteúdo violento, sexual ou criança em destaque.
 
 Responda SÓ com JSON: {"adequada": true|false, "motivo": "<até 12 palavras, em português>"}`;
 }
@@ -58,7 +88,7 @@ export class OllamaVisionJudge implements ImageJudge {
   private failures = 0;
 
   constructor(private readonly options: OllamaVisionJudgeOptions) {
-    this.id = `ollama-vision:${options.model}`;
+    this.id = `ollama-vision:${options.model}${options.mode === "stock" ? ":stock" : ""}`;
     this.baseUrl = (options.baseUrl ?? "http://localhost:11434").replace(
       /\/$/,
       "",
@@ -83,7 +113,9 @@ export class OllamaVisionJudge implements ImageJudge {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           model: this.options.model,
-          prompt: buildJudgePrompt(input.title, input.summary),
+          prompt: (this.options.mode === "stock"
+            ? buildStockJudgePrompt
+            : buildJudgePrompt)(input.title, input.summary),
           images: [input.data.toString("base64")],
           stream: false,
           format: "json",

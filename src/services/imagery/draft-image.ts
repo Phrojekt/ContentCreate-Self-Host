@@ -219,7 +219,7 @@ export async function setDraftSupportPhotos(
   });
 }
 
-/** Gera uma NOVA ilustração por IA para o rascunho (capa + galeria). */
+/** Busca uma NOVA imagem própria (banco ou IA) para o rascunho (capa + galeria). */
 export async function regenerateDraftImage(
   draftId: string,
   deps: DraftImageDeps,
@@ -227,7 +227,7 @@ export async function regenerateDraftImage(
   const ctx = await loadEditable(draftId, deps);
   if (!deps.generate) {
     throw new AppError(
-      "A geração de imagens por IA está desligada (IMAGE_SOURCE=news).",
+      "A busca de imagem própria está desligada (IMAGE_SOURCE=news).",
       409,
       "IMAGE_GENERATION_OFF",
     );
@@ -242,7 +242,7 @@ export async function regenerateDraftImage(
   });
   if (!selection.chosen) {
     throw new AppError(
-      "Não consegui gerar a imagem agora — o ComfyUI está no ar?",
+      "Não encontrei uma imagem nova agora — o banco de imagens (ou o ComfyUI) está fora do ar?",
       503,
       "IMAGE_GENERATOR_UNAVAILABLE",
     );

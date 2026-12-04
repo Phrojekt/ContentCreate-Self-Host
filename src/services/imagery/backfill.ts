@@ -7,6 +7,7 @@ import { isNoScrapeUrl } from "@/lib/scrape-policy";
 import type { ImageCandidate, ImageSelection, NewsItem } from "@/types";
 import { imageKey } from "./image-policy";
 import { imageMetaOf } from "./image-selector";
+import { STOCK_UNAVAILABLE } from "./stock-selector";
 
 export interface BackfillTarget {
   draftId: string;
@@ -117,7 +118,9 @@ export async function backfillImages(
     // Gerador de imagens fora do ar (DEC-042): não apaga a imagem que já existe.
     if (
       !selection.chosen &&
-      selection.rejected.some((r) => r.url === "(gerada)")
+      selection.rejected.some(
+        (r) => r.url === "(gerada)" || r.url === STOCK_UNAVAILABLE,
+      )
     ) {
       emit({
         action: "skipped",
