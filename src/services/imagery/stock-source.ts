@@ -192,7 +192,8 @@ export function parsePixabay(body: unknown): StockPhoto[] {
       pageUrl: str(h["pageURL"]),
       width: num(h["imageWidth"]),
       height: num(h["imageHeight"]),
-      alt: tags,
+      // Pixabay devolve dezenas de tags: as primeiras bastam como descrição.
+      alt: tags.split(",").slice(0, 6).join(",").trim(),
       author: str(h["user"]),
       provider: "Pixabay",
       license: "Licença Pixabay",
