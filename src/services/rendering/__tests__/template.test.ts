@@ -340,7 +340,7 @@ describe("buildTemplate", () => {
       expect(texts).toContain("Head de Data Science, Stanford HAI");
     });
 
-    it("fechamento: usa eyebrow RESUMO por padrão e exibe hashtags", () => {
+    it("fechamento: usa eyebrow E AGORA? por padrão e exibe hashtags", () => {
       const texts = collectText(
         buildTemplate(
           postData({
@@ -354,7 +354,7 @@ describe("buildTemplate", () => {
           theme,
         ),
       );
-      expect(texts).toContain("RESUMO");
+      expect(texts).toContain("E AGORA?");
       expect(texts).toContain("#IA");
       expect(texts).toContain("#DataScience");
     });

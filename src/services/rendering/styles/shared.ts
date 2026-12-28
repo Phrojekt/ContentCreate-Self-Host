@@ -77,7 +77,7 @@ const DEFAULT_EYEBROW: Partial<Record<SlideType, string>> = {
   stat: "O NÚMERO",
   comparison: "COMPARAÇÃO",
   quote: "O QUE DISSERAM",
-  closing: "RESUMO",
+  closing: "E AGORA?",
 };
 
 export function eyebrowFor(data: PostData, archetype: SlideType): string {

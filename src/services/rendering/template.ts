@@ -374,7 +374,7 @@ function buildTerminalTemplate(
       textChildren.push(supportPhoto(photo, width - 160 - 46 - 28, format));
     }
     const eyebrow =
-      data.eyebrow ?? (archetype === "closing" ? "RESUMO" : undefined);
+      data.eyebrow ?? (archetype === "closing" ? "E AGORA?" : undefined);
     if (eyebrow?.trim()) {
       textChildren.push(text(clampText(eyebrow, 40), eyebrowStyle(colors)));
     }

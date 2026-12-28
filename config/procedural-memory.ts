@@ -46,7 +46,7 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
   {
     id: "regra-cta-final",
     content:
-      "O último slide sempre fecha com uma pergunta que force posição real do leitor (nunca 'o que você acha?' genérico) seguida do convite para seguir a conta — nunca introduz um fato novo, só amarra o que já foi dito.",
+      "O último slide faz o leitor AGIR, não resume a notícia: UMA frase com a consequência para quem lê (sem números, sem recontar os fatos dos slides), uma pergunta DESTA notícia com duas saídas concretas nomeadas (nunca 'o que você acha?') e UM CTA com motivo. A linha 'Siga @…' o sistema acrescenta sozinho.",
   },
   {
     id: "regra-estatistica-analytics",
@@ -87,7 +87,7 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
   {
     id: "regra-cta-por-objetivo",
     content:
-      "O fechamento traz UM CTA primário conforme o objetivo do post — salvar (autoridade/referência), enviar (crescimento/mostrar a alguém) ou comentar (pergunta que força posição) — mais o 'siga' como fecho secundário. Nunca empilhar quatro pedidos ao mesmo tempo.",
+      "O fechamento traz UM CTA primário conforme o objetivo do post — salvar (autoridade/referência), enviar (crescimento/mostrar a alguém) ou comentar (pergunta que força posição) — sempre com o motivo ligado ao conteúdo ('salve para ter os critérios à mão quando for escolher'). O 'siga' o sistema acrescenta; nunca empilhar dois pedidos.",
   },
   {
     id: "regra-lexico-sobrio",
@@ -136,7 +136,7 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
   {
     id: "com-carga-cognitiva",
     content:
-      "O leitor tem pouca memória de trabalho: no máximo 2 números por slide, cada um com o que mede; exemplo concreto (nome, cena, objeto) onde o abstrato travaria. O mais forte vai na capa (primazia) e a mensagem central volta em uma frase no fechamento (recência).",
+      "O leitor tem pouca memória de trabalho: no máximo 2 números por slide, cada um com o que mede; exemplo concreto (nome, cena, objeto) onde o abstrato travaria. O mais forte vai na capa (primazia) e o fechamento traduz a mensagem central em consequência para o leitor (recência), sem recontar os fatos.",
   },
   {
     id: "com-persuasao-etica",

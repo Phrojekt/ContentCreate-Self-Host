@@ -79,9 +79,9 @@ export function sampleCarousel(
     {
       ...base,
       slideType: "closing",
-      eyebrow: "RESUMO",
+      eyebrow: "E AGORA?",
       lead: "A decisão continua humana",
-      body: "A IA encurtou a leitura, mas não a responsabilidade: o analista ainda assina cada decisão. Você usaria um resumo automático na sua área?",
+      body: "A IA encurta a leitura, mas o analista ainda assina cada decisão. Na sua área, o resumo automático entra na triagem ou na decisão final? Manda para quem aprova crédito no seu time.",
       hashtags: ["credito", "ia", "bancos", "automacao", "dados"],
       position: { index: 6, total },
     },

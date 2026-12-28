@@ -141,7 +141,7 @@ describe("buildPrompt", () => {
       item({ summary: repeat("Frase curta sobre IA. ", 350) }),
     );
     expect(prompt).toContain(
-      '{"slideType": "closing", "eyebrow": "RESUMO", "lead": "...", "body": "..."}',
+      '{"slideType": "closing", "eyebrow": "E AGORA?", "lead": "...", "body": "..."}',
     );
   });
 
@@ -210,13 +210,20 @@ describe("buildPrompt", () => {
     expect(prompt).toContain("open loop");
   });
 
-  it("o fechamento oferece CTA por objetivo (salvar/enviar/comentar) mantendo o 'Siga' como fecho (content-brain sec 10)", () => {
+  it("o fechamento faz agir, não resume: consequência + pergunta desta notícia + UM CTA (DEC-046)", () => {
     const prompt = buildPrompt(item());
-    expect(prompt).toContain("SALVAR (autoridade");
-    expect(prompt).toContain("ENVIAR (crescimento");
-    expect(prompt).toContain("COMENTAR (autoridade + alcance");
-    expect(prompt).toContain("escreva exatamente esta linha de fecho");
-    expect(prompt).toContain("secundário:");
+    expect(prompt).toContain("NÃO é resumo");
+    expect(prompt).toContain("(1) E DAÍ");
+    expect(prompt).toContain("(2) PERGUNTA DESTA NOTÍCIA");
+    expect(prompt).toContain("— SALVAR quando");
+    expect(prompt).toContain("— ENVIAR quando");
+    expect(prompt).toContain("— COMENTAR quando");
+    expect(prompt).toContain(
+      "é acrescentada pelo sistema no fim — NÃO escreva",
+    );
+    // As perguntas prontas antigas não aparecem mais como exemplo a copiar.
+    expect(prompt).not.toContain('"Qual risco você ainda não mapeou aqui?"');
+    expect(prompt).not.toContain('eyebrow: "RESUMO"');
   });
 
   it("o checklist pré-JSON cobra saveability/shareability (content-brain sec 12)", () => {

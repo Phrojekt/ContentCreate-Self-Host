@@ -115,7 +115,7 @@ export function buildLlm(
 ): LlmProvider {
   const inner = buildInnerProvider(profile);
   return new AgenticRagProvider(inner, {
-    ...(profile ? { handle: profile.handle } : {}),
+    ...(profile ? { handle: profile.handle, niche: profile.niche } : {}),
     ...(categories ? { categories } : {}),
     ...(embedder ? { embedder } : {}),
     memoryTopK: projectConfig.memory.topK,

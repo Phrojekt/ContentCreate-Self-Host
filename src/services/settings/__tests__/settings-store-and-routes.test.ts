@@ -98,7 +98,7 @@ describe("prompt com perfil personalizado (DEC-027)", () => {
       niche: "Finanças pessoais",
     });
     expect(p).toContain(
-      'o CTA exato: "Siga @fin.br para não perder o que vale a sua atenção em Finanças pessoais."',
+      'O CTA exato da marca, "Siga @fin.br para não perder o que vale a sua atenção em Finanças pessoais."',
     );
     expect(p).toContain("carrossel LinkedIn");
     expect(p).toContain("domina Finanças pessoais");

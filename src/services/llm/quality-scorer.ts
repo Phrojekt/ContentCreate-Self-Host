@@ -1,4 +1,10 @@
 import { QUALITY_MIN_SCORE } from "@/constants/quality";
+import {
+  checkClosing,
+  closingContent,
+  CLOSING_MAX_WORDS,
+  CLOSING_MIN_WORDS,
+} from "./closing";
 import { clarityIssues } from "./clarity-check";
 import { englishLeak, type LeakKind } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
@@ -31,7 +37,7 @@ export interface ScoreBreakdown {
   slideCount: number; // 15 pts
   leadQuality: number; // 20 pts
   bodyLength: number; // 20 pts
-  lastSlide: number; // 20 pts (15 CTA + 5 pergunta)
+  lastSlide: number; // 20 pts ("Siga" 5 + pergunta 5 + CTA primário 5 + sem resumo 5)
   caption: number; // 10 pts (5 fonte + 5 min chars)
   hashtags: number; // 5 pts
   shortTitle: number; // 5 pts (não vazio e ≤ 12 palavras)
@@ -258,6 +264,24 @@ export function scoreOutput(
   let bodyLength = slides.length > 0 ? 20 : 0;
   for (let i = 0; i < slides.length; i++) {
     const body = (slides[i]?.body ?? "").trim();
+    const isClosing =
+      i === slides.length - 1 &&
+      slides.length > 1 &&
+      effectiveSlideType(slides[i]!, true) === "closing";
+    if (isClosing) {
+      // Fechamento tem faixa própria (DEC-046): o mínimo dos slides de corpo
+      // empurrava o modelo a encher o fim com resumo da notícia.
+      const words = closingContent(body, handle)
+        .split(/\s+/)
+        .filter(Boolean).length;
+      if (words < CLOSING_MIN_WORDS || words > CLOSING_MAX_WORDS) {
+        bodyLength -= bodyPtsPerViolation;
+        violations.push(
+          `Último slide: ${words} palavras (faixa: ${CLOSING_MIN_WORDS}–${CLOSING_MAX_WORDS}, sem contar o "Siga") — consequência + pergunta + CTA`,
+        );
+      }
+      continue;
+    }
     const wordCount = body.split(/\s+/).filter(Boolean).length;
     if (wordCount < target.minWordsPerSlide) {
       bodyLength -= bodyPtsPerViolation;
@@ -275,7 +299,8 @@ export function scoreOutput(
   }
   bodyLength = Math.max(0, Math.round(bodyLength));
 
-  // ─── 4. Último slide: CTA (15 pts) + pergunta de engajamento (5 pts) ──────
+  // ─── 4. Último slide (20 pts): "Siga" 5 + pergunta própria 5 + CTA 5 + ─────
+  //        consequência em vez de resumo 5 (DEC-046)
   const lastSlide = slides[slides.length - 1];
   const lastBody = (lastSlide?.body ?? "").toLowerCase();
   let lastSlideScore = 0;
@@ -285,15 +310,17 @@ export function scoreOutput(
     lastBody.includes(handleNorm) ||
     lastBody.includes(handle.toLowerCase())
   ) {
-    lastSlideScore += 15;
+    lastSlideScore += 5;
   } else {
     violations.push(`Último slide: CTA com "${handle}" ausente`);
   }
-  if (lastBody.includes("?")) {
-    lastSlideScore += 5;
-  } else {
-    violations.push("Último slide: pergunta de engajamento ausente");
-  }
+  const closing = checkClosing(slides, output.shortTitle ?? "", handle);
+  lastSlideScore += closing.points;
+  violations.push(...closing.violations);
+  // Teto (DEC-046): sem ele os pontos do fechamento eram compensados pelas
+  // outras dimensões e um post terminando em resumo ainda tirava 100 — a
+  // esteira nunca tentava de novo.
+  if (lastSlideScore < 20) hardCap = Math.min(hardCap, 88);
 
   // ─── 5. Caption (10 pts) ──────────────────────────────────────────────────
   let caption = 0;

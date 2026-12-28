@@ -1,4 +1,6 @@
 import { AGENTIC_MAX_ATTEMPTS, QUALITY_MIN_SCORE } from "@/constants/quality";
+import { finalizeClosing } from "./closing";
+import { repairClosing } from "./closing-repair";
 import { projectConfig } from "@config/project.config";
 import { logger } from "@/lib/logger";
 import type { EmbeddingProvider } from "@/services/embedding";
@@ -28,6 +30,8 @@ export interface AgenticRagDeps {
   memoryTopK?: number;
   /** @ exigido no CTA final pelo verificador (DEC-027). Default: config/. */
   handle?: string;
+  /** Nicho da marca — vai na linha fixa "Siga …" do fechamento (DEC-046). */
+  niche?: string;
   /** Categorias configuradas (DEC-028) — recall episódico por categoria. */
   categories?: CategoriesConfig;
 }
@@ -81,6 +85,7 @@ export class AgenticRagProvider implements LlmProvider {
   private readonly minScore: number;
   private readonly memoryTopK: number;
   private readonly handle: string;
+  private readonly niche: string;
   private readonly categories: CategoriesConfig | undefined;
 
   constructor(
@@ -94,6 +99,7 @@ export class AgenticRagProvider implements LlmProvider {
     this.minScore = deps.minScore ?? QUALITY_MIN_SCORE;
     this.memoryTopK = deps.memoryTopK ?? 4;
     this.handle = deps.handle ?? projectConfig.social.instagramHandle;
+    this.niche = deps.niche ?? projectConfig.theme.name;
     this.categories = deps.categories;
   }
 
@@ -137,6 +143,32 @@ export class AgenticRagProvider implements LlmProvider {
           "Agentic RAG: slides repetidos removidos",
         );
         output = { ...output, slides: tidy.slides };
+      }
+      // Fechamento (DEC-046): rótulo sem "RESUMO" e a linha "Siga" exata da
+      // marca — texto fixo, não depende do modelo lembrar.
+      output = {
+        ...output,
+        slides: finalizeClosing(output.slides ?? [], {
+          handle,
+          niche: this.niche,
+        }),
+      };
+      // O 7B esquece o fim do carrossel: se o fechamento não passa, uma
+      // chamada curta escreve só as peças dele e o sistema monta o slide.
+      if (canComplete(this.inner)) {
+        const fixed = await repairClosing(
+          output,
+          this.inner,
+          { handle, niche: this.niche },
+          target.slideCount,
+        );
+        if (fixed.repaired) {
+          logger.info(
+            { points: fixed.check.points, violations: fixed.check.violations },
+            "Agentic RAG: fechamento refeito pelo reparo",
+          );
+          output = fixed.output;
+        }
       }
       let score = scoreOutput(output, target, handle, sourceText, yearContext);
 

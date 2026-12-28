@@ -38,7 +38,7 @@ function goodOutput(): LlmOutput {
       },
       {
         lead: "O que muda agora",
-        body: `Você adotaria isso no seu time agora ou esperaria mais evidências? Siga @ia.e.dados para não perder o que vale a sua atenção em IA & Dados.`,
+        body: `Times de dados ganham margem para testar mais modelos sem estourar o orçamento. No seu time, a economia vai para mais testes ou para cortar custo? Salve para revisar quando for renegociar a ferramenta. Siga @ia.e.dados para não perder o que vale a sua atenção em IA & Dados.`,
       },
     ],
   };

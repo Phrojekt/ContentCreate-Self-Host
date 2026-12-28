@@ -39,8 +39,8 @@ function perfectOutput(): LlmOutput {
       },
       {
         slideType: "closing",
-        lead: "Vale debater",
-        body: `${makeBody(20, "fecho")} Você adotaria isso no seu time agora? Siga ${HANDLE} para não perder o que vale a sua atenção em IA & Dados.`,
+        lead: "Seu plano de capacitação muda",
+        body: `Quem decide sobre treinamento ganha um mapa para priorizar trilhas. Sua equipe começa pela matriz oficial ou pelo diagnóstico interno? Salve para consultar quando for montar o plano. Siga ${HANDLE} para não perder o que vale a sua atenção em IA & Dados.`,
       },
     ],
     caption: "A".repeat(380) + " Fonte: Canaltech",
@@ -53,7 +53,7 @@ describe("scoreOutput", () => {
     const result = scoreOutput(perfectOutput(), MEDIUM_TARGET, HANDLE);
     expect(result.passed).toBe(true);
     expect(result.total).toBeGreaterThanOrEqual(90);
-    expect(result.violations).toHaveLength(0);
+    expect(result.violations).toEqual([]);
   });
 
   it("aceita qualquer total dentro da faixa (DEC-033: teto, não meta)", () => {
@@ -146,11 +146,12 @@ describe("scoreOutput", () => {
     expect(result.violations.some((v) => v.includes("mínimo"))).toBe(true);
   });
 
-  it("penaliza CTA ausente no último slide (−15 pts)", () => {
+  it("penaliza CTA ausente no último slide (sem 'Siga' e sem CTA primário)", () => {
     const out = perfectOutput();
-    out.slides![3]!.body = "Você adotaria isso? Pense bem sobre o assunto.";
+    out.slides![3]!.body =
+      "Quem decide sobre treinamento ganha um mapa novo. Sua equipe começa pela matriz ou pelo diagnóstico?";
     const result = scoreOutput(out, MEDIUM_TARGET, HANDLE);
-    expect(result.breakdown.lastSlide).toBeLessThanOrEqual(5); // só a pergunta
+    expect(result.breakdown.lastSlide).toBe(10); // pergunta + consequência
     expect(result.violations.some((v) => v.includes("CTA"))).toBe(true);
   });
 
@@ -158,7 +159,7 @@ describe("scoreOutput", () => {
     const out = perfectOutput();
     out.slides![3]!.body = `Siga ${HANDLE} para não perder o que vale a sua atenção.`;
     const result = scoreOutput(out, MEDIUM_TARGET, HANDLE);
-    expect(result.breakdown.lastSlide).toBe(15); // só o CTA
+    expect(result.breakdown.lastSlide).toBe(5); // só o "Siga"
     expect(result.violations.some((v) => v.includes("pergunta"))).toBe(true);
   });
 

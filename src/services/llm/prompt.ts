@@ -1,4 +1,5 @@
 import { projectConfig } from "@config/project.config";
+import { CLOSING_MAX_WORDS, CLOSING_MIN_WORDS } from "./closing";
 import type { BrandProfile } from "@/lib/settings-schema";
 import { parseSlideContentArray } from "@/lib/slide-content";
 import type { NewsItem } from "@/types";
@@ -49,30 +50,31 @@ texto-fonte sustenta — e mantenha esse framework do início ao fim (não mistu
    * Arquétipo: closing (brand-guide sec 6.6).
    */
   const closingSlot = `
-[SLIDE ${slideCount}] — Arquétipo FECHAMENTO
+[SLIDE ${slideCount}] — Arquétipo FECHAMENTO (o slide que faz o leitor AGIR — NÃO é resumo)
   slideType: "closing"
-  eyebrow: "RESUMO"
-  lead (3–8 palavras: uma afirmação que nomeia a síntese específica desta notícia — nunca "O resumo" ou "Conclusão"):
-    Exemplo de ESTILO (domínio fictício — NUNCA copie): se a notícia fosse sobre um hospital que
-    digitalizou prontuários, um bom lead seria "O prontuário virou dado" (nomeie a virada),
-    não "Resumindo" ou "Para concluir" (etiquetas genéricas).
-  body (três itens obrigatórios em sequência):
-    (1) Uma frase de síntese que AMARRA o que já apareceu nos slides anteriores — nunca introduz
-        fato novo. Se soa a informação nova, ela pertence a um slide de Contexto antes deste.
-    (2) Pergunta que force posição concreta — escolha uma abordagem:
-        "Você adotaria isso no seu time agora ou esperaria mais evidências?"
-        "Isso muda a arquitetura que vocês usam hoje?"
-        "Qual risco você ainda não mapeou aqui?"
-        NUNCA: "o que você acha?", "conta nos comentários" — genérico demais.
-    (3) UM CTA primário, escolhido pelo objetivo deste post (nunca empilhe os três juntos):
-        — SALVAR (autoridade — post de referência, número ou glossário): "Salve para consultar
-          quando for decidir sobre isso."
-        — ENVIAR (crescimento — post que a pessoa quer mostrar a um colega específico): "Manda
-          para quem no seu time vai precisar disso."
-        — COMENTAR (autoridade + alcance — quando a pergunta do item (2) já força uma posição
-          real): a própria pergunta cumpre esse papel; não precisa de frase de CTA adicional.
-        Escolha UM CTA primário e, depois dele, escreva exatamente esta linha de fecho
-        secundário: "Siga ${handle} para não perder o que vale a sua atenção em ${niche}."
+  eyebrow: escolha UM, combinando com o CTA: "E AGORA?" | "PARA O SEU TIME" | "SUA VEZ" | "GUARDE ISTO"
+  lead (3–8 palavras): a CONSEQUÊNCIA para quem lê — o que muda para você ou para o seu time.
+    Nunca repita o título; nunca etiqueta ("Conclusão", "Resumo", "E daí?", "A pergunta que fica").
+    Exemplo de ESTILO (domínio fictício — NUNCA copie): hospital que digitalizou prontuários →
+    "Seu plantão vai mudar de ritmo", e não "Prontuário digital chega ao hospital" (repete o título).
+  body — ${CLOSING_MIN_WORDS} a ${CLOSING_MAX_WORDS} palavras, TRÊS frases curtas nesta ordem:
+    (1) E DAÍ — UMA frase com a implicação prática para quem trabalha com ${niche}. PROIBIDO
+        recontar os slides anteriores: nada de número, nada de lista de recursos, nada de "Além disso".
+        RUIM (resumo): "O app lançou o feed X, a tradução Y e a ferramenta Z."
+        BOM (consequência): "Quem cria conteúdo vai disputar atenção sem a ajuda do algoritmo."
+    (2) PERGUNTA DESTA NOTÍCIA — cite o objeto específico (o produto, a regra, a empresa) e ofereça
+        duas saídas concretas, uma OU outra, nomeadas com palavras desta notícia.
+        Escreva a SUA pergunta: perguntas genéricas
+        ("o que você acha?", "conta nos comentários", "adotaria no seu time?") estão PROIBIDAS.
+        Exemplo de ESTILO (fictício): "No seu hospital, o prontuário digital vem antes ou depois da
+        troca do sistema de agenda?"
+    (3) UM CTA primário, com verbo de ação + o motivo, ligado a ESTE conteúdo (nunca empilhe dois):
+        — SALVAR quando o post serve de consulta (passos, critérios, números):
+          "Salve para ter estes critérios à mão quando for escolher a placa."
+        — ENVIAR quando há alguém óbvio que precisa ver:
+          "Manda para quem cuida da segurança do site no seu time."
+        — COMENTAR quando a pergunta divide opiniões: "Responde aqui embaixo qual dos dois caminhos você escolhe."
+    A linha "Siga ${handle}…" é acrescentada pelo sistema no fim — NÃO escreva.
   stat: omitir (não é slide de estatística)
   comparison: omitir
   quote: omitir`;
@@ -275,7 +277,7 @@ export function buildPrompt(
     (_, i) => {
       const isLast = i === target.slideCount - 1;
       if (isLast) {
-        return '{"slideType": "closing", "eyebrow": "RESUMO", "lead": "...", "body": "..."}';
+        return '{"slideType": "closing", "eyebrow": "E AGORA?", "lead": "...", "body": "..."}';
       }
       return '{"slideType": "context", "eyebrow": "...", "lead": "...", "body": "..."}';
     },
@@ -330,8 +332,8 @@ R2. REESCRITA EDITORIAL, NÃO PARÁFRASE — o objetivo NÃO é "dizer a mesma c
     "Depois de meses de teste fechado, a novidade chega ao público — e muda o cálculo de quem hoje
     paga por uma ferramenta concorrente" (mesmo fato, ângulo e construção completamente diferentes).
 R3. LEAD ESPECÍFICO — o lead nunca copia o nome do slot ("Causa e Contexto", "Fato Central") NEM os exemplos de estilo do arco abaixo (são fictícios, só ilustram o padrão). Um lead genérico o bastante para caber em QUALQUER notícia de ${niche} está ERRADO — ele deve conter uma palavra ou ideia que só existe NESTA notícia (um nome, um verbo de ação concreto, o objeto específico do fato).
-R4. BODY MÍNIMO ${target.minWordsPerSlide} PALAVRAS — desenvolva o argumento completo (fato + causa + consequência); não apenas enuncie o fato. Nunca alcance o mínimo repetindo o que já foi dito: complete com contexto NOVO da matéria.
-R5. SLIDE FINAL OBRIGATÓRIO — o último slide DEVE conter: (1) pergunta que force posição real + (2) o CTA exato: "Siga ${handle} para não perder o que vale a sua atenção em ${niche}."
+R4. BODY MÍNIMO ${target.minWordsPerSlide} PALAVRAS (exceto o fechamento, que tem a faixa própria de R5) — desenvolva o argumento completo (fato + causa + consequência); não apenas enuncie o fato. Nunca alcance o mínimo repetindo o que já foi dito: complete com contexto NOVO da matéria.
+R5. FECHAMENTO QUE FAZ AGIR — o último slide NÃO resume a notícia: (1) UMA frase de consequência para quem lê + (2) uma pergunta DESTA notícia com duas saídas concretas (uma OU outra) + (3) UM CTA primário com motivo (salvar, mandar para alguém ou comentar). O CTA exato da marca, "Siga ${handle} para não perder o que vale a sua atenção em ${niche}.", é acrescentado pelo sistema — não escreva.
 R6. EXPLIQUE, NÃO ENUNCIE — escreva como um bom professor: simples, mas completo. Todo body segue
     a ordem O QUÊ (o fato, com quem fez) → POR QUÊ ou COMO (a causa ou o mecanismo) → E DAÍ (o que
     muda para o leitor). Regras de frase:
@@ -469,11 +471,11 @@ ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ R0: Todo o texto está em Português Brasileiro — incluindo "quote.text" e qualquer trecho vindo de fontes correlatas em inglês? Nenhuma palavra em inglês sobrou sem tradução?
 □ R0: Reli o shortTitle e cada gancho procurando verbos ou substantivos em inglês copiados da manchete da fonte? A citação está 100% em português?
 □ Tenho ${slideRange} slides, e cada um traz um fato NOVO? (R8)
-□ R8: nenhum fato, número, data ou frase aparece em dois slides? O fechamento sintetiza em UMA frase sem repetir números?
+□ R8: nenhum fato, número, data ou frase aparece em dois slides? O fechamento NÃO reconta a notícia (zero números, zero lista de recursos)?
 □ R1: toda quantidade (dias, semanas, meses, anos, milhões, bilhões) tem o MESMO número e a MESMA unidade da matéria?
-□ Cada body tem PELO MENOS ${target.minWordsPerSlide} palavras? (R4)
+□ Cada body (menos o fechamento) tem PELO MENOS ${target.minWordsPerSlide} palavras? (R4)
 □ Nenhum lead copia o nome do slot, o shortTitle ou os exemplos de estilo? (R3)
-□ O último slide tem slideType "closing", eyebrow "RESUMO", a pergunta real E o CTA "Siga ${handle}..."? (R5)
+□ O último slide tem slideType "closing", eyebrow "E AGORA?"/"PARA O SEU TIME"/"SUA VEZ"/"GUARDE ISTO", UMA frase de consequência, a pergunta DESTA notícia (duas saídas concretas) e UM CTA com motivo (salvar/mandar/comentar)? (R5)
 □ Nenhum dado inventado — todo número, citação e comparação vem literalmente do texto? (R1)
 □ R2: reli cada slide contra a fonte — nenhuma sequência de 6+ palavras é idêntica ao texto original? A construção da frase (ordem sujeito/verbo/complemento) é MINHA, não a do artigo?
 □ Nenhum eyebrow é genérico ("Detalhes", "Mais informações") nem repetido no mesmo carrossel?
@@ -489,7 +491,7 @@ ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ R9: sei dizer a mensagem central em uma frase, e cada slide serve a ela? O enquadramento é o que o fato sustenta, sem medo nem urgência falsa? No máximo 2 números por slide?
 □ A capa passa no teste dos 3 segundos, sem clickbait vazio (a promessa é cumprida)?
 □ Há um framework reconhecível (PAS/BAB/AIDA), não fatos soltos?
-□ O fechamento tem UM CTA primário (salvar/enviar/comentar) + o "siga"?
+□ O fechamento tem UM CTA primário (salvar/enviar/comentar) com o motivo, sem escrever o "Siga" (o sistema põe)?
 
 RESPONDA APENAS COM JSON VÁLIDO (sem texto fora do JSON):
 {
