@@ -32,9 +32,9 @@ const CRITERIA: { key: string; label: string; max: number; ok: string }[] = [
   },
   {
     key: "factGuard",
-    label: "Números",
+    label: "Números e citações",
     max: 10,
-    ok: "quantidades e unidades iguais às da matéria",
+    ok: "quantidades e falas como estão na matéria",
   },
   {
     key: "repetition",
@@ -97,7 +97,7 @@ const MATCH: Record<string, RegExp> = {
   language: /ingl[eê]s|idioma|english/i,
   clarity: /^Clareza/,
   yearGuard: /^Ano\b/,
-  factGuard: /^Número trocado/,
+  factGuard: /^(Número trocado|Atribuição inventada)/,
   repetition: /^Repetição/,
   framing: /^Enquadramento/,
   originality: /c[oó]pia|literal|original/i,
