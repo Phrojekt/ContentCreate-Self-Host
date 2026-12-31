@@ -27,9 +27,9 @@ describe("pipeline-run-store (UI-20)", () => {
   it("startRun cria com o trigger e devolve o id", async () => {
     vi.mocked(run.create).mockResolvedValue({ id: "r1" } as never);
     const at = new Date();
-    expect(await startRun("MANUAL", at)).toBe("r1");
+    expect(await startRun("b1", "MANUAL", at)).toBe("r1");
     expect(vi.mocked(run.create).mock.calls[0]![0]).toMatchObject({
-      data: { trigger: "MANUAL", startedAt: at },
+      data: { brandId: "b1", trigger: "MANUAL", startedAt: at },
     });
   });
 
@@ -104,13 +104,13 @@ describe("pipeline-run-store (UI-20)", () => {
     };
     vi.mocked(run.findMany).mockResolvedValue([row] as never);
     vi.mocked(run.findFirst).mockResolvedValue(row as never);
-    const [rec] = await listRecentRuns();
+    const [rec] = await listRecentRuns("b1");
     expect(rec!.errors).toEqual([]);
     expect(rec!.sourceStats).toHaveLength(1);
     expect(rec!.sourceStats[0]!.source).toBe("A");
-    await getLastRun();
+    await getLastRun("b1");
     expect(vi.mocked(run.findFirst).mock.calls[0]![0]).toMatchObject({
-      where: { status: { not: "SKIPPED" } },
+      where: { brandId: "b1", status: { not: "SKIPPED" } },
     });
   });
 });

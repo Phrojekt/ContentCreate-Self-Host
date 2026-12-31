@@ -67,7 +67,7 @@ export default async function EditarPage({
   }
 
   const format = resolveFormat();
-  const settings = await getEffectiveSettings();
+  const settings = await getEffectiveSettings(detail.brandId);
   const { categories } = settings;
   const cover = buildDraftSlides(detail, categories, postLookOf(settings))[0];
   const variant = cover?.variant ?? "default";

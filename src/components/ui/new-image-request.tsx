@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { BusyLabel } from "@/components/ui/busy-label";
 import { callApi } from "@/components/ui/client-api";
+import { UPLOAD_MAX_BYTES } from "@/constants/rendering";
 import type { PostImageChoice } from "@/types";
 
 type Mode = "stock" | "generated";
+
+const UPLOAD_MAX_MB = UPLOAD_MAX_BYTES / 1024 / 1024;
 
 export interface NewImageResponse {
   chosen: PostImageChoice | null;
@@ -35,7 +38,8 @@ export function NewImageRequest({
   onDone: (result: NewImageResponse) => void;
 }) {
   const [prompt, setPrompt] = useState("");
-  const [busy, setBusy] = useState<Mode | null>(null);
+  const [busy, setBusy] = useState<Mode | "upload" | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
@@ -63,6 +67,35 @@ export function NewImageRequest({
       onDone(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao buscar imagem.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function upload(file: File) {
+    setError(null);
+    setDone(null);
+    if (file.size > UPLOAD_MAX_BYTES) {
+      setError(`Arquivo grande demais (máximo ${UPLOAD_MAX_MB} MB).`);
+      return;
+    }
+    setBusy("upload");
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      body.set("target", target);
+      const res = await callApi<NewImageResponse>(
+        `/api/drafts/${draftId}/image/upload`,
+        { body },
+      );
+      setDone(
+        target === "gallery"
+          ? "Foto enviada — já está neste slide."
+          : "Foto enviada — virou a capa.",
+      );
+      onDone(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao enviar a foto.");
     } finally {
       setBusy(null);
     }
@@ -108,10 +141,34 @@ export function NewImageRequest({
             busyLabel="Gerando… (até 2 min)"
           />
         </button>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => fileRef.current?.click()}
+          className={btn}
+        >
+          <BusyLabel
+            busy={busy === "upload"}
+            label="Enviar foto"
+            busyLabel="Enviando…"
+          />
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          hidden
+          aria-label="Foto do computador"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = ""; // permite reenviar o mesmo arquivo
+            if (file) void upload(file);
+          }}
+        />
       </div>
       <span className="text-xs text-muted" role="status" aria-live="polite">
         {done ??
-          "Banco: foto real com licença de uso. IA: ilustração gerada no seu computador (precisa do ComfyUI aberto). As novas se somam às atuais."}
+          "Banco: foto real com licença de uso. IA: ilustração gerada no seu computador (precisa do ComfyUI aberto). Enviar: só foto sua ou com autorização de uso. As novas se somam às atuais."}
       </span>
       {error && (
         <p role="alert" className="m-0 text-[13px] text-discard">

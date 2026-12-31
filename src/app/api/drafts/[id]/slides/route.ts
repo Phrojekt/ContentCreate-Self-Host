@@ -20,7 +20,7 @@ export async function GET(
     if (!detail) {
       throw new AppError("Rascunho não encontrado.", 404, "DRAFT_NOT_FOUND");
     }
-    const settings = await getEffectiveSettings();
+    const settings = await getEffectiveSettings(detail.brandId);
     const slides = buildDraftSlides(
       detail,
       settings.categories,

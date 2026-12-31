@@ -4,10 +4,7 @@ import { repairClosing } from "./closing-repair";
 import { projectConfig } from "@config/project.config";
 import { logger } from "@/lib/logger";
 import type { EmbeddingProvider } from "@/services/embedding";
-import {
-  recallMemory as defaultRecallMemory,
-  type RecalledMemory,
-} from "@/services/memory";
+import type { RecalledMemory } from "@/services/memory";
 import { selectVariant } from "@/services/rendering/theme-selector";
 import { classifyCategory, type CategoriesConfig } from "@/lib/categories";
 import type { NewsItem } from "@/types";
@@ -17,11 +14,19 @@ import { canComplete, repairLanguage } from "./language-repair";
 import { dropRepeatedSlides } from "./repetition-check";
 import { scoreOutput, type ScoreResult } from "./quality-scorer";
 
+export type RecallMemory = (
+  embedder: EmbeddingProvider,
+  queryText: string,
+  opts: { kind: "PROCEDURAL" | "EPISODIC"; category?: string; topK: number },
+) => Promise<RecalledMemory[]>;
+
 export interface AgenticRagDeps {
   /** Provider de embeddings p/ recall de memória. Ausente → segue sem memória (fail-safe). */
   embedder?: EmbeddingProvider;
-  /** Injetável para testes; default: `recallMemory` real (Prisma). */
-  recallMemory?: typeof defaultRecallMemory;
+  /** Busca na memória da marca, já ligada a ela (DEC-048). Ausente → sem memória. */
+  recallMemory?: RecallMemory;
+  /** Regras "sempre usar" (DEC-047) — não dependem do embedder. */
+  recallPinned?: (category?: string) => Promise<RecalledMemory[]>;
   /** Tentativas máximas por artigo (default: 3). */
   maxAttempts?: number;
   /** Pontuação mínima para aprovação (default: 90). */
@@ -80,7 +85,8 @@ function withQuality(
 export class AgenticRagProvider implements LlmProvider {
   readonly id: string;
   private readonly embedder: EmbeddingProvider | undefined;
-  private readonly recallMemory: typeof defaultRecallMemory;
+  private readonly recallMemory: AgenticRagDeps["recallMemory"];
+  private readonly recallPinned: AgenticRagDeps["recallPinned"];
   private readonly maxAttempts: number;
   private readonly minScore: number;
   private readonly memoryTopK: number;
@@ -94,7 +100,8 @@ export class AgenticRagProvider implements LlmProvider {
   ) {
     this.id = `agentic-rag(${inner.id})`;
     this.embedder = deps.embedder;
-    this.recallMemory = deps.recallMemory ?? defaultRecallMemory;
+    this.recallMemory = deps.recallMemory;
+    this.recallPinned = deps.recallPinned;
     this.maxAttempts = deps.maxAttempts ?? AGENTIC_MAX_ATTEMPTS;
     this.minScore = deps.minScore ?? QUALITY_MIN_SCORE;
     this.memoryTopK = deps.memoryTopK ?? 4;
@@ -118,13 +125,19 @@ export class AgenticRagProvider implements LlmProvider {
     // por isso a memória episódica (few-shot por categoria) só entra a partir da 2ª tentativa.
     let category: string | undefined;
 
+    // Regras fixas do dono: uma leitura por notícia. Aqui a categoria vem da
+    // própria matéria, para uma regra de categoria já valer na 1ª tentativa.
+    const pinned = this.recallPinned
+      ? (
+          await this.recallPinned(this.categoryOf(item.title, item.summary))
+        ).map((m) => m.content)
+      : [];
+
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
-      const guidance = await this.selectGuidance(
-        queryText,
-        category,
-        attempt,
-        best,
-      );
+      const guidance = [
+        ...pinned,
+        ...(await this.selectGuidance(queryText, category, attempt, best)),
+      ];
 
       const enrichedItem: NewsItem = guidance.length
         ? { ...item, learnedGuidance: guidance }
@@ -208,9 +221,7 @@ export class AgenticRagProvider implements LlmProvider {
       );
 
       if (!best || score.total > best.score.total) best = { output, score };
-      category = this.categories
-        ? classifyCategory(output.shortTitle, output.caption, this.categories)
-        : selectVariant(output.shortTitle, output.caption);
+      category = this.categoryOf(output.shortTitle, output.caption);
 
       if (score.passed) return withQuality(output, score, attempt);
 
@@ -234,6 +245,12 @@ export class AgenticRagProvider implements LlmProvider {
     return withQuality(best!.output, best!.score, this.maxAttempts);
   }
 
+  private categoryOf(title: string, text: string): string {
+    return this.categories
+      ? classifyCategory(title, text, this.categories)
+      : selectVariant(title, text);
+  }
+
   /**
    * Interpretar/selecionar (Source Selector — DEC-020): memória procedural
    * genérica sempre que houver embedder; a partir da 2ª tentativa, amplia o
@@ -246,7 +263,9 @@ export class AgenticRagProvider implements LlmProvider {
     attempt: number,
     best: Best | null,
   ): Promise<string[]> {
-    if (!this.embedder) return this.correctiveFeedback(best);
+    if (!this.embedder || !this.recallMemory) {
+      return this.correctiveFeedback(best);
+    }
 
     const topK = attempt === 1 ? this.memoryTopK : this.memoryTopK * 2;
     try {

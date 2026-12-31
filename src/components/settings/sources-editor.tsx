@@ -9,8 +9,10 @@ import type {
   AppSettingsData,
   FeedSetting,
   InstagramAccountSetting,
+  NewsApiQuerySetting,
 } from "@/lib/settings-schema";
 import { BusyLabel } from "@/components/ui/busy-label";
+import { NewsApiEditor } from "./news-api-editor";
 
 export interface FeedHealth {
   collected: number;
@@ -187,7 +189,8 @@ export function SourcesEditor({
   instagramReady,
   health,
   statsNote,
-  apiNote,
+  initialNewsQueries,
+  newsApiReady,
 }: {
   initialFeeds: FeedSetting[];
   initialKeywords: Keywords;
@@ -196,7 +199,8 @@ export function SourcesEditor({
   instagramReady: boolean;
   health: Record<string, FeedHealth>;
   statsNote: string;
-  apiNote: string | null;
+  initialNewsQueries: NewsApiQuerySetting[];
+  newsApiReady: boolean;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -328,6 +332,12 @@ export function SourcesEditor({
           </button>
         </div>
 
+        {feeds.length === 0 && (
+          <p className="m-0 border-b border-line-soft px-5 py-4 text-sm text-muted">
+            Esta marca ainda não tem fontes. Adicione ao menos um feed abaixo
+            para a esteira ter o que coletar.
+          </p>
+        )}
         <ul className="m-0 flex list-none flex-col p-0">
           {feeds.map((f) => {
             const h = health[f.sourceName];
@@ -501,10 +511,18 @@ export function SourcesEditor({
           <p className="m-0 text-xs text-muted">
             Depois de adicionar, pausar ou remover, clique em “Salvar fontes”.{" "}
             {statsNote}
-            {apiNote ? ` ${apiNote}` : ""}
           </p>
         </div>
       </section>
+
+      <NewsApiEditor
+        initial={initialNewsQueries}
+        ready={newsApiReady}
+        onSaved={(message) => {
+          show({ message });
+          startTransition(() => router.refresh());
+        }}
+      />
 
       <section aria-label="Contas do Instagram" className={card}>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-3">

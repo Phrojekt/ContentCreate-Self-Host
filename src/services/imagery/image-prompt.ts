@@ -3,6 +3,7 @@
 // sem pessoas reais, sem rostos, sem logos/marcas, sem texto, sem imitar
 // artista vivo. O conceito vem de um LLM local que descreve só o ASSUNTO.
 
+import { projectConfig } from "@config/project.config";
 import type { NewsItem } from "@/types";
 
 /** Estilo único e coeso — a identidade visual vem daqui, não da notícia. */
@@ -43,10 +44,7 @@ export function composeImagePrompt(
 }
 
 /** Conceito de reserva quando o LLM está fora: um tema genérico do nicho. */
-export function fallbackConcept(item: NewsItem): string {
-  void item;
-  return "abstract visual metaphor for artificial intelligence and data, glowing network nodes and flowing lines";
-}
+export const DEFAULT_CONCEPT: string = projectConfig.imagery.fallbackConcept;
 
 /** Pede ao LLM UM conceito visual por linha (inglês, sem nomes próprios). */
 export function buildConceptPrompt(item: NewsItem, count: number): string {

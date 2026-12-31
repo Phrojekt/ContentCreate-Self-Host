@@ -46,7 +46,7 @@ export async function GET(
       throw new AppError("Rascunho não encontrado.", 404, "DRAFT_NOT_FOUND");
     }
 
-    const settings = await getEffectiveSettings();
+    const settings = await getEffectiveSettings(detail.brandId);
     const all = buildDraftSlides(detail, settings.categories, {
       ...postLookOf(settings),
       ...(style ? { styleOverride: style } : {}),
@@ -64,7 +64,7 @@ export async function GET(
     const file = await buildExport(
       format as ExportFormat,
       slides,
-      await buildRendererFromSettings(),
+      buildRendererFromSettings(settings),
       {
         format: postFormat,
         baseName: detail.draft.shortTitle,

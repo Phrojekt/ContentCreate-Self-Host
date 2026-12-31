@@ -1,3 +1,7 @@
+import { BrandSwitcher } from "@/components/brands/brand-switcher";
+import { BrandTab } from "@/components/brands/brand-tab";
+import type { BrandSummary } from "@/lib/brand";
+
 import { BottomNav, SidebarNav, type NavCounts } from "./nav-links";
 
 /**
@@ -31,62 +35,38 @@ function BrandMark() {
   );
 }
 
-/** Marca exibida no shell (DEC-027 — editável em Identidade). */
-export interface ShellBrand {
-  name: string;
-  handle: string;
-  networkLabel: string;
-}
-
-function CurrentBrand({ brand: b }: { brand: ShellBrand }) {
-  const brand = b.name;
-  const initials = brand
-    .split(/[^A-Za-zÀ-ú]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
-  return (
-    <div className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface p-2">
-      <span
-        aria-hidden="true"
-        className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-post-bg font-mono text-xs font-semibold text-[#9AA6FF]"
-      >
-        {initials}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-semibold text-ink">{brand}</span>
-        <span className="truncate text-xs text-muted">
-          {b.handle} · {b.networkLabel}
-        </span>
-      </span>
-    </div>
-  );
-}
-
 /**
  * Shell da UI v2: sidebar persistente (≥ 768px) e barra superior + inferior no
  * celular. Contagens vêm do servidor (layout).
+ *
+ * `data-brand-id` é a marca em que a tela foi aberta; `callApi` a envia em toda
+ * chamada (DEC-048). O `key` no conteúdo descarta o que estava digitado se a
+ * marca mudar por baixo, para nunca gravar os campos de uma na outra.
  */
 export function AppShell({
   counts,
-  brand,
+  brandId,
+  brands,
   footer,
   children,
 }: {
   counts: NavCounts;
-  brand: ShellBrand;
+  brandId: string;
+  /** Marcas em uso. */
+  brands: BrandSummary[];
   footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const current = brands.find((b) => b.id === brandId) ?? brands[0];
   return (
-    <div className="flex min-h-screen bg-bg text-ink">
+    <div data-brand-id={brandId} className="flex min-h-screen bg-bg text-ink">
+      <BrandTab id={brandId} />
       <nav
         aria-label="Navegação principal"
         className="sticky top-0 hidden h-screen w-[248px] flex-none flex-col gap-[18px] overflow-y-auto border-r border-line bg-surface-2 px-3.5 py-5 md:flex"
       >
         <BrandMark />
-        <CurrentBrand brand={brand} />
+        {current && <BrandSwitcher current={current} brands={brands} />}
         <SidebarNav counts={counts} enabled={ENABLED_ROUTES} />
         <div className="flex-1" />
         {footer}
@@ -95,9 +75,14 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-line bg-surface-2 px-5 py-3 md:hidden">
           <BrandMark />
-          <span className="text-xs text-muted">{brand.handle}</span>
+          {current && (
+            <BrandSwitcher current={current} brands={brands} compact />
+          )}
         </header>
-        <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+        <div
+          key={brandId}
+          className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0"
+        >
           {children}
         </div>
       </div>

@@ -236,6 +236,8 @@ export function defaultBrandProfile(): BrandProfile {
     handle: projectConfig.social.instagramHandle,
     networkLabel: "Instagram",
     niche: projectConfig.theme.name,
+    audience: projectConfig.writing.audience,
+    tone: projectConfig.writing.tone,
   };
 }
 
@@ -258,6 +260,8 @@ export function buildPrompt(
   const target = computeContentTarget(fullText.length);
   const sourceText = fullText.slice(0, MAX_SOURCE_CHARS);
   const { handle, niche, networkLabel } = profile;
+  const audience = profile.audience ?? projectConfig.writing.audience;
+  const tone = profile.tone ?? projectConfig.writing.tone;
   // Faixa de slides (DEC-033): teto, não meta — "EXATAMENTE" só quando min = máx.
   const minSlides = Math.min(target.minSlideCount, target.slideCount);
   const slideRange =
@@ -283,11 +287,11 @@ export function buildPrompt(
     },
   ).join(",\n    ");
 
-  return `Você é um comunicador de tecnologia excepcionalmente claro — parte jornalista investigativo, parte professor que adora o assunto, parte especialista que domina ${niche}. Você escreve de um jeito que um gestor de RH, um médico curioso ou um estudante de administração acompanha sem dificuldade — e ao mesmo tempo um engenheiro sênior lê o mesmo texto e pensa "está correto". Você não escolhe entre profundidade e clareza: entrega as duas.
+  return `Você é um comunicador excepcionalmente claro — parte jornalista investigativo, parte professor que adora o assunto, parte especialista que domina ${niche}. Você escreve de um jeito que qualquer pessoa curiosa, de fora da área, acompanha sem dificuldade — e ao mesmo tempo um especialista no assunto lê o mesmo texto e pensa "está correto". Você não escolhe entre profundidade e clareza: entrega as duas.
 
-Seu leitor prioritário é quem PRECISA DECIDIR — um gestor, PM ou empreendedor que vai usar este post para decidir adotar, esperar, investir ou ignorar. Escreva sempre pensando em "o que isso muda na decisão dele", não para quem já domina o assunto. Todo post precisa passar no teste da leitura dupla: o decisor entende a implicação sem esforço E um técnico que lê o mesmo texto não encontra erro nem simplificação que distorce.
+Seu leitor prioritário é ${audience}. Escreva sempre pensando em "o que isso muda para esse leitor", não para quem já domina o assunto. Todo post precisa passar no teste da leitura dupla: esse leitor entende a implicação sem esforço E um especialista que lê o mesmo texto não encontra erro nem simplificação que distorce.
 
-Sua voz é sóbria: informa, não vende. Zero superlativo vazio — nunca "revolucionário", "insano", "bombástico" ou qualquer variação de hype. A autoridade vem da clareza e da precisão, nunca do entusiasmo.
+Sua voz é ${tone}. Zero superlativo vazio — nunca "revolucionário", "insano", "bombástico" ou qualquer variação de hype. A autoridade vem da clareza e da precisão, nunca do entusiasmo.
 
 Quando menciona algo técnico, você ancora em uma referência concreta — não para simplificar demais, mas porque qualquer pessoa inteligente entende melhor com um exemplo tangível. Você pode emitir julgamentos de relevância desde que baseados no texto. Você NUNCA condescende, NUNCA exagera com adjetivos vazios, NUNCA inventa dados.
 
@@ -355,10 +359,10 @@ R6. EXPLIQUE, NÃO ENUNCIE — escreva como um bom professor: simples, mas compl
 R7. ANOS E DATAS — só escreva um ano (2023, 2024, 2025…) se ele aparecer LITERALMENTE no texto da notícia abaixo. Nunca suponha o ano atual: "este ano" é ${now.getFullYear()}, e o fato central desta notícia é de ${item.publishedAt.getFullYear()}. Para dizer que algo é novo, use "hoje", "nesta semana", "agora" — não um ano. Um ano antigo só entra quando a própria matéria o cita (ex.: "o processo começou em 2024").
 R8. UM FATO NOVO POR SLIDE — cada slide acrescenta informação que ainda não apareceu. PROIBIDO repetir um fato, número, data, citação ou frase de um slide anterior com outras palavras para "encher" o carrossel. Antes de escrever um slide, pergunte: o que este slide diz que os anteriores não disseram? Se a resposta for "nada", não escreva o slide. Quantidades são copiadas EXATAMENTE como estão na matéria: "seis semanas" é "6 semanas", nunca "6 meses"; "million" é milhão, "billion" é bilhão.
 R9. COMUNICAÇÃO QUE CHEGA — antes de escrever, defina a MENSAGEM CENTRAL em uma frase (o fato + o
-    "e daí" para o decisor); todo slide serve a ela, o resto é ruído e sai. Contrato com o leitor:
+    "e daí" para o leitor); todo slide serve a ela, o resto é ruído e sai. Contrato com o leitor:
     diga o necessário e nada além, só o que tem base no texto, nada fora do assunto, em ordem clara.
-    Enquadre a notícia pelo ângulo que o FATO sustenta (nunca medo, conflito ou "IA vai te
-    substituir" se a matéria não diz isso) e declare a incerteza quando houver ("a empresa afirma",
+    Enquadre a notícia pelo ângulo que o FATO sustenta (nunca medo, conflito ou ameaça
+    se a matéria não diz isso) e declare a incerteza quando houver ("a empresa afirma",
     "ainda sem dado independente"). Carga leve: no máximo 2 números por slide, cada um com régua;
     exemplo concreto onde o abstrato travaria. Persuasão só com elementos verdadeiros — autoridade
     real (fonte, cargo), prova social que está no texto; PROIBIDO urgência falsa e apelo ao medo.
@@ -369,7 +373,7 @@ ${buildNarrativeArc(target.slideCount, handle, niche)}
 REGRA DE CONEXÃO (open loop): lido em sequência, o carrossel deve soar como alguém construindo um raciocínio — não como tópicos avulsos de apresentação. Cada slide termina deixando uma pergunta aberta que o PRÓXIMO slide responde — não anuncie tudo já no slide 1; o "ARRASTAR »" do rodapé só funciona se o conteúdo puxar o leitor adiante. Use transições que conectam: "Por trás disso está...", "O que isso muda na prática é...", "A pergunta que fica é...".
 
 ════ VOCABULÁRIO PROIBIDO ════
-"especialistas alertam", "tendência cresce", "o setor se transforma", "a IA avança", "cada vez mais empresas", "novas possibilidades", "impacto significativo", "muda a forma como", "representa um avanço", "novas fronteiras".
+"especialistas alertam", "tendência cresce", "o setor se transforma", "o setor avança", "cada vez mais empresas", "novas possibilidades", "impacto significativo", "muda a forma como", "representa um avanço", "novas fronteiras".
 Frases sem sujeito concreto: "estudos mostram", "segundo relatórios", "isso representa".
 NUNCA invente percentagens ou benchmarks ("94%", "87%", "90%") que não apareçam no texto.
 
@@ -384,16 +388,17 @@ NUNCA invente percentagens ou benchmarks ("94%", "87%", "90%") que não apareça
     3. Contraste antes/depois — a mudança de estado.
     4. O que está em jogo — a consequência concreta para o leitor.
     5. Contraintuitivo — quebra uma expectativa comum, sem mentir.
-    6. Pergunta específica — a pergunta que o decisor está realmente se fazendo.
+    6. Pergunta específica — a pergunta que o leitor está realmente se fazendo.
   Regras: frase completa com sujeito e verbo (nunca um rótulo). Uma promessa clara — o leitor
   sabe o que vai ganhar ao deslizar. A promessa é SEMPRE cumprida dentro do carrossel —
   curiosity gap que não entrega queima confiança e é proibido. Teste dos 3 segundos: um
   estranho entende o assunto e sente vontade de deslizar em 3 segundos?
-  BOM: "Meta abre modelo de IA de código aberto para empresas" (o que está em jogo)
-  BOM: "Pesquisadores reduzem custo de LLM em 70% com nova técnica" (número que ancora)
-  RUIM: "Nova IA supera rivais em 94% dos testes" (número inventado — viola R1)
-  RUIM: "IA avança e muda o mercado de tecnologia" (genérico, cabe em qualquer notícia)
-  RUIM: "O segredo que ninguém te contou sobre essa IA" (curiosity gap vazio — o carrossel
+  Exemplos de ESTILO (domínio fictício — NUNCA copie):
+  BOM: "Rede de padarias abre sua receita para os concorrentes" (o que está em jogo)
+  BOM: "Padaria corta 70% da sobra com um sensor na vitrine" (número que ancora)
+  RUIM: "Novo forno supera rivais em 94% dos testes" (número inventado — viola R1)
+  RUIM: "Setor avança e muda o mercado" (genérico, cabe em qualquer notícia)
+  RUIM: "O segredo que ninguém te contou sobre o pão" (curiosity gap vazio — o carrossel
         não tem segredo nenhum; promete e não cumpre)
 
 ▸ slides — ${slideRange} objetos, um por slot do arco (se os fatos acabarem, junte ou pule slots do meio; o último é sempre o FECHAMENTO):
@@ -419,15 +424,14 @@ NUNCA invente percentagens ou benchmarks ("94%", "87%", "90%") que não apareça
                   Compare os dois exemplos abaixo — use os dados REAIS da notícia, nunca estes fatos:
 
                   RUIM (muito curto — apenas enuncia, não desenvolve):
-                    "Publish AI lançou um contrato para respostas de IA. Isso evita alucinações."
+                    "A padaria instalou sensores na vitrine. Isso evita desperdício."
 
                   BOM (mínimo ${target.minWordsPerSlide} palavras — fato + causa + consequência):
-                    "Publish AI lançou o Typed Answer Contract — uma estrutura que exige que cada resposta
-                    seja um objeto com campos tipados e verificáveis, não texto livre. Por trás disso está
-                    um problema antigo: modelos preenchem lacunas com informações plausíveis mas falsas
-                    quando a pergunta vai além do texto disponível. Com o contrato, cada campo da resposta
-                    precisa de uma citação do contexto original — sem citação, o campo fica vazio em vez
-                    de inventado, tornando o erro visível e corrigível."
+                    "A padaria instalou sensores que contam os pães na vitrine e avisam o forno quando
+                    o estoque baixa. Por trás disso está um problema antigo: assar por horário fixo
+                    ignora o movimento do dia, e a sobra vai para o lixo. Com a contagem ao vivo, cada
+                    fornada depende do que foi vendido — ou seja, dia fraco gera menos massa, menos
+                    gás e menos perda, e o dono descobre o erro na hora em vez de no fim do mês."
 
   Campos condicionais (inclua APENAS quando o arquétipo exige e os dados existem no texto):
   • "stat"       — obrigatório se slideType == "stat":
@@ -457,7 +461,7 @@ NUNCA invente percentagens ou benchmarks ("94%", "87%", "90%") que não apareça
   Última linha obrigatória: "Fonte: ${item.source}".
 
 ▸ hashtags — 5 a 8 tags (sem #, sem espaços):
-  Misture amplas (InteligenciaArtificial, MachineLearning) e específicas desta notícia.
+  Misture amplas (do tema ${niche}) e específicas desta notícia.
   Nunca repita conceitos com variação mínima.
 
 ════ NOTÍCIA ════
@@ -484,7 +488,7 @@ ANTES DE ESCREVER O JSON, verifique mentalmente:
 □ Nenhum slide repete o mesmo arquétipo mais de 2 vezes seguidas — usei estatística/comparação/citação quando o arco sugeriu, não só contexto?
 □ Salvaria? Tem algo para reler/usar depois?
 □ Enviaria? Eu mandaria para um colega específico?
-□ Cada slide de contexto responde ao "e daí" (por que importa para quem decide)?
+□ Cada slide de contexto responde ao "e daí" (por que importa para o leitor)?
 □ R6: cada body tem frases completas, ligadas por conectivos, na ordem o quê → por quê/como → e daí? Nenhum fragmento telegráfico, frase de efeito vazia ou termo técnico sem explicação?
 □ R6: alguém de fora da área entende cada slide lido sozinho?
 □ R7: todo ano que escrevi está literalmente no texto da notícia? Não deixei nenhum ano "de cabeça" (2023, 2024…)?

@@ -4,6 +4,18 @@ import { join } from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// A marca vem do rascunho (DEC-048), sem banco nos testes.
+vi.mock("@/services/storage/draft-store", async (original) => ({
+  ...(await original<typeof import("@/services/storage/draft-store")>()),
+  getDraftBrandId: async () => "default",
+}));
+vi.mock("@/services/settings/settings-store", async () => {
+  const { defaultSettings } = await vi.importActual<
+    typeof import("@/lib/settings-schema")
+  >("@/lib/settings-schema");
+  return { getEffectiveSettings: async () => defaultSettings() };
+});
+
 vi.mock("@/services/embedding", () => ({ buildEmbeddingProvider: vi.fn() }));
 vi.mock("@/services/publishing", async () => {
   const files = await vi.importActual<

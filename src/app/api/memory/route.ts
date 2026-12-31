@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { toErrorResponse } from "@/lib/errors";
-import { listMemoryEntries } from "@/services/memory";
+import { memoryCreateSchema } from "@/lib/memory-rules";
+import { requestBrandId } from "@/services/brands/current-brand";
+import {
+  createMemoryEntry,
+  indexMemoryInBackground,
+  listMemoryEntries,
+} from "@/services/memory";
 
 const querySchema = z.object({
   source: z
@@ -17,12 +23,26 @@ export async function GET(request: Request) {
   try {
     const params = Object.fromEntries(new URL(request.url).searchParams);
     const q = querySchema.parse(params);
-    const entries = await listMemoryEntries({
+    const entries = await listMemoryEntries(await requestBrandId(request), {
       ...(q.source ? { source: q.source } : {}),
       ...(q.active ? { active: q.active === "true" } : {}),
       ...(q.limit ? { limit: q.limit } : {}),
     });
     return NextResponse.json({ entries });
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
+
+/** Cria uma regra ou exemplo do dono (DEC-047). */
+export async function POST(request: Request) {
+  try {
+    const id = await createMemoryEntry(
+      await requestBrandId(request),
+      memoryCreateSchema.parse(await request.json()),
+    );
+    indexMemoryInBackground();
+    return NextResponse.json({ ok: true, id }, { status: 201 });
   } catch (error) {
     return toErrorResponse(error);
   }

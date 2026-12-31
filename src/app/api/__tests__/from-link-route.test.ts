@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/services/brands/current-brand", () => ({
+  requestBrandId: async () => "marca-b",
+}));
+
 vi.mock("@/services/orchestration", () => ({ generateFromLinkOnce: vi.fn() }));
 
 import { POST } from "@/app/api/drafts/from-link/route";
@@ -20,7 +24,10 @@ describe("POST /api/drafts/from-link", () => {
     });
     const res = await POST(post({ url: " https://exame.com/a " }));
     expect(res.status).toBe(200);
-    expect(generateFromLinkOnce).toHaveBeenCalledWith("https://exame.com/a");
+    expect(generateFromLinkOnce).toHaveBeenCalledWith(
+      "marca-b",
+      "https://exame.com/a",
+    );
   });
 
   it("corpo sem url → 400; erro de domínio é repassado", async () => {

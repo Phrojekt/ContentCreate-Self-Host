@@ -4,32 +4,11 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     memoryEntry: {
       count: vi.fn(),
-      findUnique: vi.fn(),
+      findMany: vi.fn(),
     },
     $queryRaw: vi.fn(),
     $executeRaw: vi.fn(),
   },
-}));
-vi.mock("@config/procedural-memory", () => ({
-  proceduralMemory: [
-    { id: "regra-1", content: "Regra número um.", category: "data" },
-    { id: "regra-2", content: "Regra número dois." },
-  ],
-}));
-vi.mock("@config/episodic-seed", () => ({
-  episodicSeed: [
-    {
-      id: "exemplo-1",
-      category: "breaking",
-      situation: "Lançamento com preço menor.",
-      example: "Carrossel-ouro completo do exemplo 1.",
-    },
-    {
-      id: "exemplo-2",
-      situation: "Pesquisa com estatística marcante.",
-      example: "Carrossel-ouro completo do exemplo 2.",
-    },
-  ],
 }));
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -38,20 +17,18 @@ vi.mock("@/lib/logger", () => ({
 import { prisma } from "@/lib/prisma";
 import {
   recallMemory,
+  recallPinnedMemory,
   buildRejectedLessonContent,
   deactivateRejectedLessons,
   recordApprovedExample,
   recordRejectedLesson,
-  syncManualEpisodic,
-  syncManualMemory,
   listMemoryEntries,
-  setMemoryEntryActive,
 } from "@/services/memory/memory-store";
 import type { EmbeddingProvider } from "@/services/embedding";
 import type { DraftDetail } from "@/services/storage/draft-store";
 
 const count = vi.mocked(prisma.memoryEntry.count);
-const findUnique = vi.mocked(prisma.memoryEntry.findUnique);
+const findMany = vi.mocked(prisma.memoryEntry.findMany);
 const queryRaw = vi.mocked(prisma.$queryRaw);
 const executeRaw = vi.mocked(prisma.$executeRaw);
 
@@ -63,6 +40,7 @@ function fakeEmbedder(vector: number[] = [0.1, 0.2, 0.3]): EmbeddingProvider & {
 
 function detail(): DraftDetail {
   return {
+    brandId: "b1",
     draft: {
       id: "d1",
       status: "PENDING",
@@ -88,6 +66,7 @@ describe("recallMemory (pgvector — DEC-021)", () => {
     const embedder = fakeEmbedder();
 
     const result = await recallMemory(embedder, "consulta", {
+      brandId: "b1",
       kind: "PROCEDURAL",
       topK: 4,
     });
@@ -104,6 +83,7 @@ describe("recallMemory (pgvector — DEC-021)", () => {
     const embedder = fakeEmbedder();
 
     const result = await recallMemory(embedder, "consulta", {
+      brandId: "b1",
       kind: "PROCEDURAL",
       category: "data",
       topK: 4,
@@ -120,6 +100,7 @@ describe("recallMemory (pgvector — DEC-021)", () => {
     embedder.embed.mockRejectedValue(new Error("ollama fora do ar"));
 
     const result = await recallMemory(embedder, "consulta", {
+      brandId: "b1",
       kind: "EPISODIC",
       topK: 4,
     });
@@ -140,6 +121,7 @@ describe("recallMemory (pgvector — DEC-021)", () => {
     const embedder = fakeEmbedder();
 
     const result = await recallMemory(embedder, "consulta", {
+      brandId: "b1",
       kind: "EPISODIC",
       category: "breaking",
       topK: 2,
@@ -148,94 +130,9 @@ describe("recallMemory (pgvector — DEC-021)", () => {
     expect(result).toEqual(rows);
     expect(count).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ kind: "EPISODIC" }),
+        where: expect.objectContaining({ kind: "EPISODIC", brandId: "b1" }),
       }),
     );
-  });
-});
-
-describe("syncManualEpisodic", () => {
-  beforeEach(() => vi.resetAllMocks());
-
-  it("grava (embed + insert) uma entrada nova por exemplo-ouro do seed", async () => {
-    findUnique.mockResolvedValue(null);
-    const embedder = fakeEmbedder();
-
-    await syncManualEpisodic(embedder);
-
-    expect(embedder.embed).toHaveBeenCalledTimes(2); // 2 exemplos no seed mockado
-    expect(executeRaw).toHaveBeenCalledTimes(2);
-  });
-
-  it("pula o embed quando o conteúdo já está sincronizado (idempotente)", async () => {
-    findUnique.mockResolvedValue({
-      content:
-        "[SITUAÇÃO: Lançamento com preço menor.]\nCarrossel-ouro completo do exemplo 1.",
-    } as never);
-    const embedder = fakeEmbedder();
-
-    await syncManualEpisodic(embedder);
-
-    // exemplo-1 já sincronizado (mesmo content) → só exemplo-2 é embedado/gravado
-    expect(embedder.embed).toHaveBeenCalledTimes(1);
-    expect(executeRaw).toHaveBeenCalledTimes(1);
-  });
-
-  it("reembeda quando o conteúdo do seed mudou", async () => {
-    findUnique.mockResolvedValue({
-      content: "Conteúdo antigo, já mudou.",
-    } as never);
-    const embedder = fakeEmbedder();
-
-    await syncManualEpisodic(embedder);
-
-    expect(embedder.embed).toHaveBeenCalledTimes(2);
-  });
-
-  it("sem vetor (embedder devolve vazio), não grava nada (fail-safe)", async () => {
-    findUnique.mockResolvedValue(null);
-    const embedder = fakeEmbedder();
-    embedder.embed.mockResolvedValue([]);
-
-    await syncManualEpisodic(embedder);
-
-    expect(executeRaw).not.toHaveBeenCalled();
-  });
-});
-
-describe("syncManualMemory", () => {
-  beforeEach(() => vi.resetAllMocks());
-
-  it("grava (embed + insert) uma entrada nova", async () => {
-    findUnique.mockResolvedValue(null);
-    const embedder = fakeEmbedder();
-
-    await syncManualMemory(embedder);
-
-    expect(embedder.embed).toHaveBeenCalledTimes(2); // 2 seeds
-    expect(executeRaw).toHaveBeenCalledTimes(2);
-  });
-
-  it("pula o embed quando o conteúdo já está sincronizado (idempotente)", async () => {
-    findUnique.mockResolvedValue({ content: "Regra número um." } as never);
-    const embedder = fakeEmbedder();
-
-    await syncManualMemory(embedder);
-
-    // regra-1 já sincronizada (mesmo content) → só regra-2 é embedada/gravada
-    expect(embedder.embed).toHaveBeenCalledTimes(1);
-    expect(executeRaw).toHaveBeenCalledTimes(1);
-  });
-
-  it("reembeda quando o conteúdo do seed mudou", async () => {
-    findUnique.mockResolvedValue({
-      content: "Conteúdo antigo, já mudou.",
-    } as never);
-    const embedder = fakeEmbedder();
-
-    await syncManualMemory(embedder);
-
-    expect(embedder.embed).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -314,44 +211,50 @@ describe("UI-10/UI-11 — lição com motivo e desativação", () => {
   });
 });
 
-describe("UI-24 — toggle de memória vence o sync (DEC-025 item 4)", () => {
+describe("recallPinnedMemory e uso (DEC-047)", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  function upsertSql(): string {
+  it("busca regras fixas gerais + as da categoria, sem embedder, e conta o uso", async () => {
+    findMany.mockResolvedValue([
+      { id: "user:1", content: "Regra fixa.", category: null },
+    ] as never);
+    const rows = await recallPinnedMemory("b1", "data");
+    expect(rows.map((r) => r.content)).toEqual(["Regra fixa."]);
+    expect(findMany.mock.calls[0]![0]!.where).toEqual({
+      brandId: "b1",
+      pinned: true,
+      active: true,
+      OR: [{ category: null }, { category: "data" }],
+    });
     const sql = (executeRaw.mock.calls[0]![0] as unknown as string[]).join("?");
-    return sql.slice(sql.indexOf("DO UPDATE SET"));
-  }
-
-  it("syncManualMemory atualiza conteúdo mas NÃO reescreve active", async () => {
-    findUnique.mockResolvedValue({ content: "versão antiga" } as never);
-    await syncManualMemory(fakeEmbedder());
-    const update = upsertSql();
-    expect(update).toMatch(/"content" = EXCLUDED."content"/);
-    expect(update).not.toMatch(/"active"/);
+    expect(sql).toMatch(/"useCount" = "useCount" \+ 1/);
   });
 
-  it("syncManualEpisodic também preserva active", async () => {
-    findUnique.mockResolvedValue({ content: "versão antiga" } as never);
-    await syncManualEpisodic(fakeEmbedder());
-    expect(upsertSql()).not.toMatch(/"active"/);
+  it("banco fora do ar → [] (fail-safe)", async () => {
+    findMany.mockRejectedValue(new Error("db"));
+    expect(await recallPinnedMemory("b1")).toEqual([]);
   });
+});
 
-  it("setMemoryEntryActive faz UPDATE e informa se achou", async () => {
-    executeRaw.mockResolvedValue(1 as never);
-    expect(await setMemoryEntryActive("m1", false)).toBe(true);
-    const sql = (executeRaw.mock.calls[0]![0] as unknown as string[]).join("?");
-    expect(sql).toMatch(/UPDATE "MemoryEntry" SET "active"/);
-    executeRaw.mockResolvedValue(0 as never);
-    expect(await setMemoryEntryActive("nope", true)).toBe(false);
-  });
+describe("listMemoryEntries", () => {
+  beforeEach(() => vi.resetAllMocks());
 
-  it("listMemoryEntries nunca seleciona a coluna embedding", async () => {
+  it("não traz o vetor nem as excluídas", async () => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue([] as never);
-    await listMemoryEntries({ source: "MANUAL", active: true, limit: 10 });
+    await listMemoryEntries("b1", {
+      source: "MANUAL",
+      active: true,
+      limit: 10,
+    });
     const sql = (
       vi.mocked(prisma.$queryRaw).mock.calls[0]![0] as unknown as string[]
     ).join("?");
-    expect(sql).not.toMatch(/embedding/);
+    expect(sql).not.toMatch(/"embedding",/);
+    const where = vi.mocked(prisma.$queryRaw).mock.calls[0]![1] as {
+      sql: string;
+    };
+    expect(where.sql).toMatch(/"deletedAt" IS NULL/);
+    expect(where.sql).toMatch(/"brandId" = /);
     expect(sql).toMatch(/ORDER BY "createdAt" DESC/);
   });
 });

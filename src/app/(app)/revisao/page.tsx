@@ -16,6 +16,7 @@ import {
   listReviewQueue,
 } from "@/services/storage/draft-store";
 import { postLookOf } from "@/lib/settings-schema";
+import { currentBrandId } from "@/services/brands/current-brand";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 import type { DraftStatus, TemplateVariant } from "@/types";
 
@@ -33,7 +34,8 @@ export default async function RevisaoPage({
   searchParams: Promise<{ tab?: string; id?: string }>;
 }) {
   const params = await searchParams;
-  const settings = await getEffectiveSettings();
+  const brandId = await currentBrandId();
+  const settings = await getEffectiveSettings(brandId);
   const cats = settings.categories;
   const accentOf = (v: TemplateVariant) => resolveCategory(cats, v).accent;
   const tab: ReviewTab = REVIEW_TABS.includes(params.tab as ReviewTab)
@@ -41,8 +43,10 @@ export default async function RevisaoPage({
     : "pendentes";
 
   const [rawQueue, pendingQueue] = await Promise.all([
-    listReviewQueue({ statuses: TAB_STATUSES[tab] }),
-    tab === "pendentes" ? null : listReviewQueue({ statuses: ["PENDING"] }),
+    listReviewQueue(brandId, { statuses: TAB_STATUSES[tab] }),
+    tab === "pendentes"
+      ? null
+      : listReviewQueue(brandId, { statuses: ["PENDING"] }),
   ]);
   const pendingCount = (pendingQueue ?? rawQueue).length;
   const isLow = (score: number | null) =>

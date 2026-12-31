@@ -1,5 +1,3 @@
-import { newsApiQueries } from "@config/sources";
-
 import {
   SourcesEditor,
   type FeedHealth,
@@ -7,6 +5,7 @@ import {
 import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/format";
 import { sourcesFailingConsecutively } from "@/services/pipeline/source-stats";
+import { currentBrandId } from "@/services/brands/current-brand";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 import { listRecentRuns } from "@/services/storage/pipeline-run-store";
 
@@ -14,9 +13,10 @@ export const dynamic = "force-dynamic";
 
 /** Fontes e palavras-chave editáveis (DEC-027) + saúde da última rodada (UI-31). */
 export default async function FontesPage() {
+  const brandId = await currentBrandId();
   const [allRuns, settings] = await Promise.all([
-    listRecentRuns(10),
-    getEffectiveSettings(),
+    listRecentRuns(brandId, 10),
+    getEffectiveSettings(brandId),
   ]);
   const runs = allRuns.filter(
     (r) => r.status !== "SKIPPED" && r.status !== "RUNNING",
@@ -69,11 +69,8 @@ export default async function FontesPage() {
               ? `Números da rodada de ${formatDateTime(lastWithStats.startedAt)}. "Artigo completo" = selecionadas cujo texto integral foi lido.`
               : "Os números por fonte aparecem a partir da próxima rodada."
           }
-          apiNote={
-            newsApiQueries.length > 0
-              ? `${newsApiQueries.length} buscas em API de notícias também ativas (config/sources.ts).`
-              : null
-          }
+          initialNewsQueries={settings.newsApiQueries}
+          newsApiReady={Boolean(env.NEWS_API_KEY)}
         />
       </div>
     </main>

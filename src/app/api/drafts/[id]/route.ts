@@ -7,8 +7,10 @@ import {
   REJECTION_NOTE_MAX,
   REJECTION_REASON_CODES,
 } from "@/constants/rejection";
+import { env } from "@/lib/env";
 import { toErrorResponse } from "@/lib/errors";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
+import { getDraftBrandId } from "@/services/storage/draft-store";
 import { buildEmbeddingProvider } from "@/services/embedding";
 import {
   approveAndExportDraft,
@@ -48,16 +50,17 @@ export async function POST(
   try {
     const { id } = await context.params;
     const body = bodySchema.parse(await request.json());
-    const settings = await getEffectiveSettings();
+    const settings = await getEffectiveSettings(await getDraftBrandId(id));
     const { categories } = settings;
 
     switch (body.action) {
       case "approve": {
         const result = await approveAndExportDraft(id, {
-          renderer: await buildRendererFromSettings(),
+          renderer: buildRendererFromSettings(settings),
           publisher: buildDefaultPublisher(),
           embedder: buildFeedbackEmbedder(),
           categories,
+          requireOwnCover: env.IMAGE_SOURCE !== "news",
           look: postLookOf(settings),
         });
         return NextResponse.json({ ok: true, result });

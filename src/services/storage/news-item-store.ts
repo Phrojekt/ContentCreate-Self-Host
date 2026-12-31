@@ -2,12 +2,18 @@ import type { NewsItem as DbNewsItem } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { NewsItem } from "@/types";
 
-/** Persiste (ou ignora se já existe) uma notícia. Devolve o registro do banco. */
-export async function saveNewsItem(item: NewsItem): Promise<DbNewsItem> {
+/** Persiste (ou ignora se já existe) uma notícia da marca. Devolve o registro do banco. */
+export async function saveNewsItem(
+  brandId: string,
+  item: NewsItem,
+): Promise<DbNewsItem> {
   return prisma.newsItem.upsert({
-    where: { canonicalUrl: item.canonicalUrl },
+    where: {
+      brandId_canonicalUrl: { brandId, canonicalUrl: item.canonicalUrl },
+    },
     update: {},
     create: {
+      brandId,
       title: item.title,
       summary: item.summary,
       url: item.url,
@@ -19,14 +25,15 @@ export async function saveNewsItem(item: NewsItem): Promise<DbNewsItem> {
   });
 }
 
-/** Filtra os itens cujas URLs canônicas já foram processadas em rodadas anteriores. */
+/** Filtra os itens cujas URLs canônicas a marca já processou em rodadas anteriores. */
 export async function filterAlreadyProcessed(
+  brandId: string,
   items: NewsItem[],
 ): Promise<NewsItem[]> {
   if (items.length === 0) return [];
   const urls = items.map((i) => i.canonicalUrl);
   const processed = await prisma.processedUrl.findMany({
-    where: { canonicalUrl: { in: urls } },
+    where: { brandId, canonicalUrl: { in: urls } },
     select: { canonicalUrl: true },
   });
   const processedSet = new Set(processed.map((p) => p.canonicalUrl));
@@ -34,12 +41,17 @@ export async function filterAlreadyProcessed(
 }
 
 /** Marca os itens como processados para não repetir em rodadas futuras. */
-export async function markAsProcessed(items: NewsItem[]): Promise<void> {
+export async function markAsProcessed(
+  brandId: string,
+  items: NewsItem[],
+): Promise<void> {
   for (const item of items) {
     await prisma.processedUrl.upsert({
-      where: { canonicalUrl: item.canonicalUrl },
+      where: {
+        brandId_canonicalUrl: { brandId, canonicalUrl: item.canonicalUrl },
+      },
       update: {},
-      create: { canonicalUrl: item.canonicalUrl },
+      create: { brandId, canonicalUrl: item.canonicalUrl },
     });
   }
 }

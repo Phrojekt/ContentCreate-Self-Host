@@ -12,6 +12,7 @@ import {
   IconExternal,
 } from "@/components/ui/icons";
 import { ExportDialog } from "@/components/export/export-dialog";
+import { isThirdPartyCover } from "@/lib/cover-image";
 import { CoverImagePanel } from "@/components/review/cover-image-panel";
 import type { CoverImageInfo } from "@/lib/cover-image";
 import { callApi, isTypingTarget } from "@/components/ui/client-api";
@@ -578,7 +579,7 @@ export function ReviewWorkspace({
                   aria-label="Prévia do carrossel"
                   className="flex min-w-0 flex-col items-center gap-3 rounded-[18px] border border-line bg-surface p-3 md:gap-4 md:rounded-2xl md:p-5 xl:sticky xl:top-[92px]"
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex w-full flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 truncate font-mono text-xs tracking-[0.06em] text-muted">
                       {selected.variantLabel} · {slide}/{totalSlides}
                       <span className="hidden sm:inline">
@@ -586,7 +587,7 @@ export function ReviewWorkspace({
                         · {selected.width}×{selected.height}
                       </span>
                     </span>
-                    <div className="flex flex-none items-center gap-1.5">
+                    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
                       <label className="sr-only" htmlFor="review-style">
                         Estilo visual
                       </label>
@@ -1027,10 +1028,7 @@ function DetailsPanel({
   onImageChanged: () => void;
 }) {
   const issues = selected.checks?.filter((c) => c.state !== "ok").length ?? 0;
-  const imageAlert =
-    selected.image.url !== null &&
-    selected.image.origin !== "stock" &&
-    selected.image.origin !== "generated";
+  const imageAlert = isThirdPartyCover(selected.image);
   const imageCount =
     (selected.image.url ? 1 : 0) + selected.image.gallery.length;
 

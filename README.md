@@ -109,10 +109,10 @@ interface ou direto nos arquivos de `config/`.
 
 ### Pela interface
 
-| Tela           | O que você edita                                                                                                                                                                                |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Identidade** | Nome da marca, @ do perfil, rede social, tema/nicho (entra no prompt), cores do post e categorias (rótulo, cor de destaque e palavras que ativam cada uma). Mostra uma prévia ao vivo do slide. |
-| **Fontes**     | Feeds RSS (adicionar, testar, pausar, remover), palavras do tema (obrigatórias) e palavras bloqueadas.                                                                                          |
+| Tela           | O que você edita                                                                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Identidade** | Nome da marca, @ do perfil, rede social, tema/nicho, público e tom de voz (entram no prompt), cores do post e categorias (rótulo, cor de destaque e palavras que ativam cada uma). Mostra uma prévia ao vivo do slide. Também as imagens de reserva e a lista de marcas. |
+| **Fontes**     | Feeds RSS (adicionar, testar, pausar, remover), palavras do tema (obrigatórias), palavras bloqueadas e buscas em API de notícias.                                                                                                                                        |
 
 O que você salva na interface fica no banco e vale a partir da próxima rodada/prévia. **Restaurar
 padrão de fábrica** volta aos valores de `config/`.
@@ -130,9 +130,26 @@ qualquer coisa — e guardam o que a interface ainda não edita:
 | `config/procedural-memory.ts` | Regras de estilo que a IA consulta antes de escrever (voz, vocabulário a evitar etc.).                                                                                                                                                                                                |
 | `config/episodic-seed.ts`     | Carrosséis-exemplo completos usados como referência de padrão (few-shot).                                                                                                                                                                                                             |
 
-Para um nicho novo, o caminho mais curto é: ajustar **Identidade** e **Fontes** na interface e, se
-quiser ir além, reescrever `procedural-memory.ts` e `episodic-seed.ts` com exemplos do seu tema. O
+Para um nicho novo, tudo se faz pela interface:
+
+1. **Identidade** — tema, para quem você escreve, tom de voz e categorias.
+2. **Fontes** — feeds e palavras do tema.
+3. **Memória** — em "Conteúdo de fábrica", desligue os exemplos (são de IA & Dados) e crie as suas
+   regras e exemplos. O que você muda ali nunca é sobrescrito por `config/`.
+
+Edite `config/` só se quiser mudar o padrão de fábrica de uma instalação nova. O
 layout dos slides é fixo e vive em `src/services/rendering/`.
+
+### Várias marcas
+
+Uma instalação atende vários perfis. Clique no nome da marca, no topo da barra lateral, para trocar
+ou criar outra. Cada marca tem fila, agenda, fontes, memória e visual próprios. Uma marca nova começa
+sem fontes: cadastre-as em **Fontes** antes da primeira rodada. Em **Identidade → Marcas** você
+arquiva a que não usa mais (nada é apagado) e reativa quando quiser.
+
+As chaves do `.env`, o horário das rodadas e os ajustes de `config/project.config.ts` (formato,
+notícias por rodada, prazos) valem para todas. Vindo de uma versão anterior, rode
+`npx prisma migrate deploy` e reinicie o app e o agendador; o que você já tinha vira a primeira marca.
 
 ## Usando a interface
 
@@ -141,14 +158,19 @@ layout dos slides é fixo e vive em `src/services/rendering/`.
 - **Revisão** — os rascunhos pendentes com a prévia dos slides, a nota do verificador e as
   verificações automáticas. Atalhos: `J`/`K` navegam, `←`/`→` trocam de slide, `A` aprova,
   `E` edita, `R` descarta (pedindo o motivo, que vira lição na Memória).
+  A capa precisa ser imagem própria (banco, IA ou foto enviada do computador): com foto do portal, a
+  aprovação é recusada, a menos que você use `IMAGE_SOURCE=news`.
 - **Editor** — edita texto e tipo de cada slide e a legenda, com salvamento automático. O assistente
   sugere uma nova versão de um slide; você decide se usa.
 - **Agenda** — posts aprovados prontos para publicar: copiar legenda (com hashtags), baixar imagens e
   marcar como publicado. Visão por semana.
 - **Descartados** — devolver à revisão ou excluir de vez. Descartados são excluídos automaticamente
   após 30 dias; as lições continuam na Memória.
-- **Memória** — o que a IA consulta: regras de `config/`, exemplos aprovados e lições de descarte.
-  Dá para buscar e desativar/reativar entradas (nada é apagado).
+- **Memória** — o que a IA consulta antes de escrever: suas regras e exemplos, os de fábrica, posts
+  aprovados e lições de descarte. Dá para criar, editar, desligar e excluir qualquer entrada. Regra
+  marcada como **Sempre usar** entra em todo rascunho (até 8); as outras entram quando combinam com a
+  notícia, o que depende do Ollama com `nomic-embed-text`. Aprendizado parado há muito tempo é
+  desligado sozinho, e você ajusta ou desliga essa limpeza ali mesmo.
 - **Esteira** — as etapas, quando o agendador roda, se o Telegram está ligado e o histórico de
   rodadas.
 - **Identidade** e **Fontes** — ver [Configurando o seu nicho](#configurando-o-seu-nicho).
@@ -157,9 +179,10 @@ layout dos slides é fixo e vive em `src/services/rendering/`.
 
 Três formas, todas com a mesma trava (duas rodadas nunca correm ao mesmo tempo):
 
-1. **Pela interface** — botão **Rodar esteira agora** no Início.
-2. **Pelo terminal** — `npm run pipeline:run`.
-3. **Agendada** — `npm run scheduler:start` deixa um processo rodando a esteira conforme
+1. **Pela interface** — botão **Rodar esteira agora** no Início. Roda a marca aberta.
+2. **Pelo terminal** — `npm run pipeline:run` roda todas as marcas, uma de cada vez;
+   `npm run pipeline:run -- --marca <id>` roda só uma.
+3. **Agendada** — `npm run scheduler:start` deixa um processo rodando a esteira de todas as marcas conforme
    `PIPELINE_CRON` (padrão: todo dia às 08:00). Com `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`, você
    recebe um aviso quando há rascunhos novos ou quando algo falha.
 

@@ -4,10 +4,13 @@
 //
 //   npx tsx scripts/tidy-slides.ts            # só mostra o que sairia
 //   npx tsx scripts/tidy-slides.ts --apply    # grava no banco
+//   ... --marca <id>                            # outra marca (padrão: a de fábrica)
 //
 // Não aprova nem publica nada (DEC-011).
 
 import "dotenv/config";
+
+import { brandFromArgsOrDefault } from "./brand-arg";
 
 const APPLY = process.argv.includes("--apply");
 const MIN_SLIDES = 3;
@@ -18,9 +21,10 @@ async function main() {
   const { dropRepeatedSlides, repeatedSlidePairs } =
     await import("../src/services/llm/repetition-check.js");
 
+  const brandId = await brandFromArgsOrDefault();
   let touched = 0;
   let removed = 0;
-  for (const d of await listPendingDrafts()) {
+  for (const d of await listPendingDrafts(brandId)) {
     const pairs = repeatedSlidePairs(d.slides, d.shortTitle);
     if (pairs.length === 0) continue;
     const { slides, dropped } = dropRepeatedSlides(

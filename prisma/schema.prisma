@@ -21,6 +21,23 @@ model HealthCheck {
   createdAt DateTime @default(now())
 }
 
+// ─── Marcas (multi-marca — DEC-048) ─────────────────────────────────────────
+
+/// Um perfil/nicho atendido por esta instância. A de id "default" é a que nasce
+/// de `config/` (padrão de fábrica). Nome, @, fontes, palavras e visual vivem em
+/// `AppSettings`. Marca não é excluída, só arquivada (sai da troca e da agenda).
+model Brand {
+  id            String         @id @default(cuid())
+  createdAt     DateTime       @default(now())
+  archivedAt    DateTime?
+  settings      AppSettings?
+  newsItems     NewsItem[]
+  drafts        Draft[]
+  pipelineRuns  PipelineRun[]
+  processedUrls ProcessedUrl[]
+  memoryEntries MemoryEntry[]
+}
+
 // ─── Bloco 2: domínio da esteira ────────────────────────────────────────────
 
 enum DraftStatus {
@@ -31,12 +48,15 @@ enum DraftStatus {
 }
 
 /// Notícia normalizada e persistida (saída do Bloco 1, entrada do Bloco 2).
+/// Uma linha POR MARCA: a foto da capa fica aqui e cada marca escolhe a sua.
 model NewsItem {
   id           String   @id @default(cuid())
+  brandId      String
+  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Restrict)
   title        String
   summary      String
   url          String
-  canonicalUrl String   @unique
+  canonicalUrl String
   source       String
   publishedAt  DateTime
   /// Imagem da capa VALIDADA pela esteira (DEC-034): formato real JPEG/PNG/GIF,
@@ -47,11 +67,15 @@ model NewsItem {
   imageMeta    String?
   collectedAt  DateTime @default(now())
   drafts       Draft[]
+
+  @@unique([brandId, canonicalUrl])
 }
 
 /// Rascunho gerado pelo LLM — aguarda revisão humana (DEC-011, humano no loop).
 model Draft {
   id         String      @id @default(cuid())
+  brandId    String
+  brand      Brand       @relation(fields: [brandId], references: [id], onDelete: Restrict)
   status     DraftStatus @default(PENDING)
   shortTitle String
   caption    String
@@ -82,6 +106,8 @@ model Draft {
   pipelineRun     PipelineRun? @relation(fields: [pipelineRunId], references: [id], onDelete: SetNull)
   /// Entradas de memória derivadas deste rascunho ao ser aprovado/rejeitado (DEC-020).
   memoryEntries MemoryEntry[]
+
+  @@index([brandId, status])
 }
 
 // ─── Histórico de rodadas (UI v2 — UI-20, DEC-025) ──────────────────────────
@@ -104,6 +130,8 @@ enum PipelineRunStatus {
 /// Gravada por `runOrchestratedPipeline` (fail-safe: falha de gravação não derruba a rodada).
 model PipelineRun {
   id                    String            @id @default(cuid())
+  brandId               String
+  brand                 Brand             @relation(fields: [brandId], references: [id], onDelete: Restrict)
   startedAt             DateTime          @default(now())
   finishedAt            DateTime?
   durationMs            Int?
@@ -126,20 +154,26 @@ model PipelineRun {
   sourceStats           String?
   drafts                Draft[]
 
-  @@index([startedAt])
+  @@index([brandId, startedAt])
 }
 
 /// Registro de URLs canônicas já processadas — evita repetição entre rodadas (DEC-006).
+/// Por marca: a mesma notícia pode virar post em duas marcas.
 model ProcessedUrl {
-  canonicalUrl String   @id
+  brandId      String
+  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  canonicalUrl String
   processedAt  DateTime @default(now())
+
+  @@id([brandId, canonicalUrl])
 }
 
 /// Trava de exclusão mútua da esteira — no máximo 1 linha (id fixo).
 /// Impede rodadas concorrentes que duplicariam rascunhos: sem ela, duas rodadas
 /// leem "não processado" ao mesmo tempo (TOCTOU em filterAlreadyProcessed) e
 /// ambas criam rascunho do mesmo item. `lockedAt` permite expirar travas órfãs
-/// de uma rodada que travou/morreu sem liberar.
+/// de uma rodada que travou/morreu sem liberar. Vale para TODAS as marcas: elas
+/// dividem o mesmo LLM local, que não aguenta duas rodadas juntas (DEC-048).
 model PipelineLock {
   id       String   @id
   holder   String
@@ -173,12 +207,15 @@ enum MemorySource {
 /// puro (`$queryRaw`/`$executeRaw`) em `src/services/memory/memory-store.ts`.
 model MemoryEntry {
   id        String       @id @default(cuid())
+  brandId   String
+  brand     Brand        @relation(fields: [brandId], references: [id], onDelete: Restrict)
   kind      MemoryKind
   source    MemorySource
   /// Texto injetado no prompt quando esta entrada é recuperada.
   content   String
   /// vector(768) — ver nota acima. Só acessível via SQL puro.
-  embedding Unsupported("vector(768)")
+  /// Nulo = ainda não indexada (salva sem o Ollama no ar) — DEC-047.
+  embedding Unsupported("vector(768)")?
   /// Categoria/variante do post (ex.: "data", "business") — filtra o recall. Ausente = regra genérica.
   category  String?
   /// Permite "desativar" sem apagar histórico (nunca DELETE em memória de aprendizado).
@@ -187,19 +224,30 @@ model MemoryEntry {
   draftId   String?
   /// SetNull: excluir um rascunho descartado mantém a lição (DEC-025 item 1).
   draft     Draft?       @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  /// "Sempre usar": entra em toda geração, sem depender de similaridade (DEC-047).
+  pinned     Boolean     @default(false)
+  /// Criada/editada na interface: o sync de `config/` não sobrescreve.
+  editedAt   DateTime?
+  /// Entrada de fábrica excluída pela interface: o sync não recria.
+  deletedAt  DateTime?
+  /// Última vez em que entrou num prompt — base da limpeza automática.
+  lastUsedAt DateTime?
+  useCount   Int         @default(0)
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  @@index([kind, active])
+  @@index([brandId, kind, active])
 }
 
 // ─── Configurações editáveis pela UI (DEC-027) ─────────────────────────────
 
-/// Identidade, cores, palavras-chave e feeds editáveis na interface. Um único
-/// registro (id "default"); `data` é JSON validado por `settingsSchema`
-/// (src/lib/settings-schema.ts). Sem registro → vale o padrão de `config/`.
+/// Identidade, cores, palavras-chave e feeds editáveis na interface. Um registro
+/// por marca (`id` = id da marca — DEC-048); `data` é JSON validado por
+/// `settingsSchema` (src/lib/settings-schema.ts). A marca "default" sem registro
+/// usa o padrão de `config/`.
 model AppSettings {
-  id        String   @id @default("default")
+  id        String   @id
+  brand     Brand    @relation(fields: [id], references: [id], onDelete: Restrict)
   data      String
   updatedAt DateTime @updatedAt
 }

@@ -1,8 +1,12 @@
 import { projectConfig } from "@config/project.config";
 
+import { BrandsManager } from "@/components/brands/brands-manager";
 import { IdentityEditor } from "@/components/settings/identity-editor";
 import { StyleEditor } from "@/components/settings/style-editor";
 import { DIMENSIONS } from "@/constants/rendering";
+import { DEFAULT_BRAND_ID } from "@/lib/brand";
+import { listBrands } from "@/services/brands/brand-store";
+import { currentBrandId } from "@/services/brands/current-brand";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +50,11 @@ const RULES = [
 
 /** Identidade editável (DEC-027): perfil, rede, nicho e cores no banco. */
 export default async function MarcaPage() {
-  const settings = await getEffectiveSettings();
+  const brandId = await currentBrandId();
+  const [settings, brands] = await Promise.all([
+    getEffectiveSettings(brandId),
+    listBrands(),
+  ]);
   const { post } = projectConfig;
   const dims = DIMENSIONS[post.format];
 
@@ -70,7 +78,12 @@ export default async function MarcaPage() {
           height={dims.height}
         />
 
-        <IdentityEditor initial={settings} />
+        <IdentityEditor
+          initial={settings}
+          isFactoryBrand={brandId === DEFAULT_BRAND_ID}
+        />
+
+        <BrandsManager brands={brands} currentId={brandId} />
 
         <div className="grid gap-5 md:grid-cols-3">
           <section aria-label="Formato" className={card}>

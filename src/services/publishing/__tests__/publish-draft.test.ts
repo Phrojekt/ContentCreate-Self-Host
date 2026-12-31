@@ -32,6 +32,7 @@ import type { EmbeddingProvider } from "@/services/embedding";
 
 function detail(status: DraftStatus): DraftDetail {
   return {
+    brandId: "default",
     draft: {
       id: "d1",
       status,
@@ -101,6 +102,36 @@ describe("publish-draft", () => {
       expect.objectContaining({ approvedAt: expect.any(Date) }),
     );
     expect(result.location).toBe("/out/d1");
+  });
+
+  it("recusa capa do portal quando exige imagem própria (DEC-047)", async () => {
+    const url = "https://portal.example/foto.jpg";
+    const own = "/api/generated/0123456789abcdef.jpg";
+    const withCover = (imageUrl: string, origin: string) => ({
+      ...detail("PENDING"),
+      imageUrl,
+      imageMeta: JSON.stringify({ chosen: { url: imageUrl, origin } }),
+    });
+    const deps = () => ({
+      renderer: fakeRenderer(),
+      publisher: fakePublisher(),
+      requireOwnCover: true,
+    });
+
+    getMock.mockResolvedValue(withCover(url, "og"));
+    await expect(approveAndExportDraft("d1", deps())).rejects.toMatchObject({
+      statusCode: 409,
+      code: "THIRD_PARTY_COVER",
+    });
+    expect(updateMock).not.toHaveBeenCalled();
+
+    // IMAGE_SOURCE=news: o dono escolheu as fotos do portal.
+    await approveAndExportDraft("d1", { ...deps(), requireOwnCover: false });
+    for (const ok of [detail("PENDING"), withCover(own, "upload")]) {
+      getMock.mockResolvedValue(ok);
+      await approveAndExportDraft("d1", deps());
+    }
+    expect(updateMock).toHaveBeenCalledTimes(3);
   });
 
   it("não marca APPROVED se a publicação falhar (mantém PENDING)", async () => {

@@ -41,7 +41,7 @@ export async function GET(
       throw new AppError("Rascunho não encontrado.", 404, "DRAFT_NOT_FOUND");
     }
 
-    const settings = await getEffectiveSettings();
+    const settings = await getEffectiveSettings(detail.brandId);
     const slides = buildDraftSlides(detail, settings.categories, {
       ...postLookOf(settings),
       ...(style ? { styleOverride: style } : {}),
@@ -54,11 +54,10 @@ export async function GET(
       );
     }
 
-    const image = await (
-      await buildRendererFromSettings()
-    ).render(slides[slide - 1]!, {
-      format: resolveFormat(),
-    });
+    const image = await buildRendererFromSettings(settings).render(
+      slides[slide - 1]!,
+      { format: resolveFormat() },
+    );
 
     return new NextResponse(new Uint8Array(image.buffer), {
       headers: {

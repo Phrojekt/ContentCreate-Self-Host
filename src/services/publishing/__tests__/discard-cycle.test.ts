@@ -34,6 +34,7 @@ import type { EmbeddingProvider } from "@/services/embedding";
 
 function detail(): DraftDetail {
   return {
+    brandId: "default",
     draft: {
       id: "d1",
       status: "PENDING",

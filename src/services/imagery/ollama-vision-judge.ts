@@ -44,20 +44,19 @@ Responda SÓ com JSON: {"adequada": true|false, "motivo": "<até 12 palavras, em
  * esperado; reprova o que pareceria propaganda, render ou texto/logo de marca.
  */
 export function buildStockJudgePrompt(title: string, summary: string): string {
-  return `Você é editor de fotografia de um perfil de notícias de tecnologia no Instagram.
+  return `Você é editor de fotografia de um perfil de notícias.
 A imagem anexada vem de um banco de imagens gratuito e vai ILUSTRAR o post abaixo, como um jornal faz com foto de arquivo.
 
 Manchete: ${title}
 Resumo: ${summary.slice(0, 400)}
 
 APROVE se for uma FOTOGRAFIA real, nítida e profissional cujo tema combine com o assunto
-(o setor, a atividade, o tipo de objeto ou de ambiente: chips, computadores, celulares,
-escritórios, pessoas trabalhando com tecnologia, data centers etc.).
+(o setor, a atividade, o tipo de objeto ou de ambiente em que a notícia acontece).
 
 REPROVE se:
 - for render 3D, arte digital, ilustração ou montagem (não é foto);
 - tiver logotipo, marca ou texto legível em destaque;
-- o tema não tiver nada a ver com o assunto (ex.: comida, paisagem, animal numa notícia de chips);
+- o tema não tiver nada a ver com o assunto (ex.: comida, paisagem ou animal numa notícia de computadores);
 - for borrada, escura demais, cheia de filtro ou com cara de anúncio;
 - tiver conteúdo violento, sexual ou criança em destaque.
 

@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { callApi } from "@/components/ui/client-api";
+import { btnDanger, btnSecondary, Dialog } from "@/components/ui/dialog";
 import { Toast, useToast } from "@/components/ui/toast";
+import { isFactoryMemory } from "@/lib/memory-rules";
+import type { AppSettingsData } from "@/lib/settings-schema";
+import { MemoryForm, type CategoryOption } from "./memory-form";
+import { MemorySettings } from "./memory-settings";
 
 export interface MemoryCard {
   id: string;
@@ -13,6 +19,13 @@ export interface MemoryCard {
   content: string;
   category: string | null;
   active: boolean;
+  /** "Sempre usar": entra em todo prompt. */
+  pinned: boolean;
+  edited: boolean;
+  /** Já indexada para a busca por semelhança. */
+  indexed: boolean;
+  useCount: number;
+  lastUsed: string | null;
   when: string;
   /** Onde está hoje o rascunho de origem (null se não há ou foi excluído). */
   draftHref: string | null;
@@ -22,7 +35,7 @@ type Tab = "all" | MemoryCard["source"];
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "all", label: "Tudo" },
-  { key: "MANUAL", label: "Regras suas" },
+  { key: "MANUAL", label: "Regras e exemplos" },
   { key: "FEEDBACK_APPROVED", label: "De aprovações" },
   { key: "FEEDBACK_REJECTED", label: "De descartes" },
 ];
@@ -33,13 +46,40 @@ const ORIGIN: Record<MemoryCard["source"], [string, string]> = {
   FEEDBACK_REJECTED: ["Lição de descarte", "bg-discard-soft text-discard"],
 };
 
-export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
+function originOf(c: MemoryCard): [string, string] {
+  return isFactoryMemory(c.id)
+    ? [c.edited ? "De fábrica, editada" : "De fábrica", "bg-chip text-ink-2"]
+    : ORIGIN[c.source];
+}
+
+const smallBtn =
+  "h-8 rounded-[8px] border border-line-field bg-surface px-3 text-[13px] font-medium hover:bg-surface-2 disabled:opacity-50";
+
+export function MemoryBoard({
+  cards,
+  categories,
+  policy,
+  hasFactoryExamples,
+}: {
+  cards: MemoryCard[];
+  categories: CategoryOption[];
+  policy: AppSettingsData["memory"];
+  hasFactoryExamples: boolean;
+}) {
+  const router = useRouter();
+  /** `"new"` = criar; card = editar. */
+  const [form, setForm] = useState<MemoryCard | "new" | null>(null);
+  const [removing, setRemoving] = useState<MemoryCard | null>(null);
   const { toast, show, hide } = useToast();
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(cards.map((c) => [c.id, c.active])),
-  );
+  /** Troca otimista enquanto o servidor responde; depois vale o que vem dele. */
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [seen, setSeen] = useState(cards);
+  if (seen !== cards) {
+    setSeen(cards);
+    setPending({});
+  }
   const [busy, setBusy] = useState<string | null>(null);
 
   const counts = useMemo(() => {
@@ -47,7 +87,11 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
     for (const card of cards) c[card.source] += 1;
     return c;
   }, [cards]);
-  const inactive = Object.values(active).filter((v) => !v).length;
+  const inactive = cards.filter((c) => !c.active).length;
+  const factoryOn = (kind: MemoryCard["kind"]) =>
+    cards.some((c) => c.active && c.kind === kind && isFactoryMemory(c.id));
+  const labelOf = (id: string) =>
+    categories.find((c) => c.id === id)?.label ?? id;
 
   const q = query.trim().toLowerCase();
   const visible = cards.filter(
@@ -59,9 +103,9 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
   );
 
   async function toggle(card: MemoryCard) {
-    const next = !active[card.id];
+    const next = !card.active;
     setBusy(card.id);
-    setActive((a) => ({ ...a, [card.id]: next })); // otimista
+    setPending({ [card.id]: next });
     try {
       await callApi(`/api/memory/${encodeURIComponent(card.id)}`, {
         method: "PATCH",
@@ -72,10 +116,30 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
           ? "Entrada reativada — volta a ser consultada."
           : "Entrada desativada — o assistente deixa de consultá-la. Nada foi apagado.",
       });
+      router.refresh();
     } catch (err) {
-      setActive((a) => ({ ...a, [card.id]: !next }));
+      setPending({});
       show({
         message: err instanceof Error ? err.message : "Falha ao salvar.",
+        tone: "error",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove(card: MemoryCard) {
+    setBusy(card.id);
+    try {
+      await callApi(`/api/memory/${encodeURIComponent(card.id)}`, {
+        method: "DELETE",
+      });
+      setRemoving(null);
+      show({ message: "Entrada excluída." });
+      router.refresh();
+    } catch (err) {
+      show({
+        message: err instanceof Error ? err.message : "Falha ao excluir.",
         tone: "error",
       });
     } finally {
@@ -86,20 +150,30 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
   return (
     <main className="px-5 pt-5 pb-10 md:px-10 md:pt-7 md:pb-12">
       <div className="mx-auto flex max-w-[1120px] flex-col gap-5">
-        <header className="flex flex-col gap-1.5">
-          <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em] md:text-[26px]">
-            Memória
-          </h1>
-          <p className="m-0 max-w-[720px] text-sm leading-normal text-muted">
-            O que o assistente consulta antes de escrever cada rascunho: regras
-            que você definiu e o que ele aprendeu com as suas aprovações e
-            descartes. Desative o que não fizer mais sentido — nada é apagado.
-          </p>
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col gap-1.5">
+            <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em] md:text-[26px]">
+              Memória
+            </h1>
+            <p className="m-0 max-w-[720px] text-sm leading-normal text-muted">
+              O que o assistente consulta antes de escrever cada rascunho:
+              regras que você definiu e o que ele aprendeu com as suas
+              aprovações e descartes. Tudo aqui é seu: edite, desligue ou
+              exclua.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setForm("new")}
+            className="h-11 rounded-[10px] border-0 bg-accent px-4 text-sm font-semibold text-white"
+          >
+            Nova regra ou exemplo
+          </button>
         </header>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
-            [counts.MANUAL, "regras e exemplos-ouro seus"],
+            [counts.MANUAL, "regras e exemplos"],
             [counts.FEEDBACK_APPROVED, "exemplos de posts aprovados"],
             [counts.FEEDBACK_REJECTED, "lições de descartes"],
             [inactive, "desativadas"],
@@ -151,13 +225,16 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
           </div>
         </div>
 
-        <p className="m-0 text-xs text-muted">
-          Regras manuais e exemplos-ouro vêm de{" "}
-          <code className="font-mono">config/procedural-memory.ts</code> e{" "}
-          <code className="font-mono">config/episodic-seed.ts</code> — para
-          escrever uma regra nova, edite esses arquivos. Desligar aqui vale
-          mesmo depois da próxima sincronização.
-        </p>
+        <MemorySettings
+          key={JSON.stringify(policy)}
+          policy={policy}
+          hasFactoryExamples={hasFactoryExamples}
+          factory={{
+            rulesOn: factoryOn("PROCEDURAL"),
+            examplesOn: factoryOn("EPISODIC"),
+          }}
+          onDone={(message) => show({ message })}
+        />
 
         <section
           aria-label="Entradas da memória"
@@ -169,7 +246,7 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
             </p>
           )}
           {visible.map((c) => {
-            const on = active[c.id] ?? c.active;
+            const on = pending[c.id] ?? c.active;
             return (
               <article
                 key={c.id}
@@ -180,18 +257,35 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span
-                      className={`rounded-md px-2 py-0.5 font-semibold ${ORIGIN[c.source][1]}`}
+                      className={`rounded-md px-2 py-0.5 font-semibold ${originOf(c)[1]}`}
                     >
-                      {ORIGIN[c.source][0]}
+                      {originOf(c)[0]}
                     </span>
+                    {c.pinned && (
+                      <span className="rounded-md bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink">
+                        Sempre usar
+                      </span>
+                    )}
                     {c.category && (
                       <span className="rounded-md bg-line-soft px-2 py-0.5 font-mono text-ink-2">
-                        {c.category}
+                        {labelOf(c.category)}
                       </span>
                     )}
                     <span className="text-muted">
-                      {c.kind === "PROCEDURAL" ? "regra" : "exemplo"} · {c.when}
+                      {c.kind === "PROCEDURAL" ? "regra" : "exemplo"} · {c.when}{" "}
+                      ·{" "}
+                      {c.useCount === 0
+                        ? "ainda não usada"
+                        : `usada ${c.useCount}× (última: ${c.lastUsed})`}
                     </span>
+                    {!c.indexed && !c.pinned && (
+                      <span
+                        className="text-warn-ink"
+                        title="A busca por semelhança precisa do Ollama com o modelo de embeddings. A esteira tenta de novo a cada rodada."
+                      >
+                        aguardando indexação
+                      </span>
+                    )}
                   </div>
                   <p className="m-0 line-clamp-4 text-sm leading-normal whitespace-pre-line text-ink">
                     {c.content}
@@ -204,6 +298,24 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
                       Ver rascunho de origem
                     </Link>
                   )}
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={busy === c.id}
+                      onClick={() => setForm(c)}
+                      className={`${smallBtn} text-ink`}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy === c.id}
+                      onClick={() => setRemoving(c)}
+                      className={`${smallBtn} text-discard`}
+                    >
+                      Excluir
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -232,6 +344,50 @@ export function MemoryBoard({ cards }: { cards: MemoryCard[] }) {
           })}
         </section>
       </div>
+      {form && (
+        <MemoryForm
+          {...(form === "new" ? {} : { card: form })}
+          categories={categories}
+          onClose={() => setForm(null)}
+          onSaved={(message) => {
+            setForm(null);
+            show({ message });
+            router.refresh();
+          }}
+        />
+      )}
+      <Dialog
+        open={removing !== null}
+        role="alertdialog"
+        maxWidth={480}
+        onClose={() => setRemoving(null)}
+        title="Excluir esta entrada?"
+        description={
+          removing && isFactoryMemory(removing.id)
+            ? "Ela veio com o projeto: some da lista e do assistente, e só volta com “Restaurar originais”."
+            : "Sai da memória de vez e não dá para desfazer. Para só parar de usar, desligue."
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              data-autofocus
+              onClick={() => setRemoving(null)}
+              className={btnSecondary}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => removing && void remove(removing)}
+              className={btnDanger}
+            >
+              Excluir
+            </button>
+          </>
+        }
+      />
       <Toast toast={toast} onClose={hide} />
     </main>
   );

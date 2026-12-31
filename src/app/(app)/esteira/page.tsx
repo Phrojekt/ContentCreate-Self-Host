@@ -1,5 +1,4 @@
 import { projectConfig } from "@config/project.config";
-import { newsApiQueries } from "@config/sources";
 
 import { RunPipelineButton } from "@/components/home/run-button";
 import { DEFAULT_CRON } from "@/constants/orchestration";
@@ -7,6 +6,7 @@ import { AGENTIC_MAX_ATTEMPTS, QUALITY_MIN_SCORE } from "@/constants/quality";
 import { env } from "@/lib/env";
 import { formatDateTime, formatUsd } from "@/lib/format";
 import { cronToPhrase, dropReasons } from "@/lib/run-insights";
+import { currentBrandId } from "@/services/brands/current-brand";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 import { listRecentRuns } from "@/services/storage/pipeline-run-store";
 
@@ -35,11 +35,13 @@ const HEADERS = [
 ];
 
 export default async function EsteiraPage() {
+  const brandId = await currentBrandId();
   const [runs, settings] = await Promise.all([
-    listRecentRuns(20),
-    getEffectiveSettings(),
+    listRecentRuns(brandId, 20),
+    getEffectiveSettings(brandId),
   ]);
   const feedsOn = settings.feeds.filter((f) => f.enabled).length;
+  const searches = settings.newsApiQueries.filter((q) => q.enabled).length;
   const kw = settings.keywords;
   const last = runs.find(
     (r) => r.status !== "SKIPPED" && r.status !== "RUNNING",
@@ -54,7 +56,7 @@ export default async function EsteiraPage() {
   const steps = [
     {
       title: "Coleta",
-      text: `Lê ${feedsOn} feeds RSS${newsApiQueries.length ? ` e ${newsApiQueries.length} buscas de API` : ""} e guarda só notícias das últimas ${selection.recencyHours} horas.`,
+      text: `Lê ${feedsOn} feeds RSS${searches ? ` e ${searches} buscas de API` : ""} e guarda só notícias das últimas ${selection.recencyHours} horas.`,
     },
     {
       title: "Duplicadas e tema",

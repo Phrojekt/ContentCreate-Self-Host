@@ -9,6 +9,10 @@ vi.mock("@/lib/prisma", () => ({
     },
   },
 }));
+vi.mock("@/services/brands/brand-store", () => ({
+  resolveBrandId: async () => "default",
+  assertActiveBrand: async () => undefined,
+}));
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -18,9 +22,11 @@ import { PATCH as settingsPATCH } from "@/app/api/settings/route";
 import { POST as testFeedPOST } from "@/app/api/settings/test-feed/route";
 import { prisma } from "@/lib/prisma";
 import { buildPrompt } from "@/services/llm/prompt";
+import { newBrandSettings } from "@/lib/brand";
 import { defaultSettings } from "@/lib/settings-schema";
 import {
   getEffectiveSettings,
+  resetSettings,
   saveSettings,
 } from "@/services/settings/settings-store";
 
@@ -33,23 +39,60 @@ describe("settings-store", () => {
 
   it("erro de banco → padrão (fail-safe, a esteira não cai)", async () => {
     vi.mocked(db.findUnique).mockRejectedValue(new Error("db fora"));
-    expect(await getEffectiveSettings()).toEqual(defaultSettings());
+    expect(await getEffectiveSettings("default")).toEqual(defaultSettings());
   });
 
   it("salvar mescla a seção sobre o efetivo e grava JSON validado", async () => {
     vi.mocked(db.findUnique).mockResolvedValue(null);
-    const out = await saveSettings({
+    const out = await saveSettings("default", {
       profile: {
         brandName: "Saúde+",
         handle: "saude",
         network: "linkedin",
         niche: "Saúde digital",
+        audience: "pacientes",
+        tone: "calma",
       },
     });
     expect(out.profile.handle).toBe("@saude");
     expect(out.feeds).toEqual(defaultSettings().feeds);
     const data = JSON.parse(vi.mocked(db.upsert).mock.calls[0]![0].create.data);
     expect(data.profile.niche).toBe("Saúde digital");
+  });
+
+  it("outra marca: erro de banco sobe, nunca vira o nicho de config/", async () => {
+    vi.mocked(db.findUnique).mockRejectedValue(new Error("db fora"));
+    await expect(getEffectiveSettings("b1")).rejects.toThrow("db fora");
+  });
+
+  it("salvar com o banco fora do ar não sobrescreve com o padrão", async () => {
+    vi.mocked(db.findUnique).mockRejectedValue(new Error("db fora"));
+    await expect(
+      saveSettings("default", { design: { style: "minimal" } }),
+    ).rejects.toThrow("db fora");
+    expect(db.upsert).not.toHaveBeenCalled();
+  });
+
+  it("restaurar outra marca volta o visual e mantém perfil e fontes", async () => {
+    const saved = newBrandSettings({
+      brandName: "Fin",
+      handle: "@fin",
+      network: "instagram",
+      niche: "Finanças",
+      keywords: ["renda fixa"],
+    });
+    saved.colors.background = "#123456";
+    vi.mocked(db.findUnique).mockResolvedValue({
+      id: "b1",
+      data: JSON.stringify(saved),
+      updatedAt: new Date(),
+    });
+    const out = await resetSettings("b1");
+    expect(out.colors).toEqual(defaultSettings().colors);
+    expect(out.profile).toEqual(saved.profile);
+    expect(out.keywords.required).toEqual(["renda fixa"]);
+    expect(db.deleteMany).not.toHaveBeenCalled();
+    expect(vi.mocked(db.upsert).mock.calls[0]![0].where).toEqual({ id: "b1" });
   });
 });
 
@@ -65,7 +108,7 @@ describe("rotas /api/settings", () => {
   });
 
   it("reset apaga o registro e devolve o padrão", async () => {
-    const res = await resetPOST();
+    const res = await resetPOST(new Request("http://x", { method: "POST" }));
     expect(db.deleteMany).toHaveBeenCalled();
     expect((await res.json()).settings).toEqual(defaultSettings());
   });

@@ -462,3 +462,25 @@ describe("buildPrompt — R9 comunicologia (DEC-036)", () => {
     expect(prompt).toContain("□ R9:");
   });
 });
+
+describe("buildPrompt — público, tom e nicho configuráveis (DEC-047)", () => {
+  it("usa o público e o tom do perfil no lugar dos de fábrica", () => {
+    const prompt = buildPrompt(item({ title: "Vacina nova chega ao posto" }), {
+      brandName: "Saúde Clara",
+      handle: "@saudeclara",
+      networkLabel: "Instagram",
+      niche: "Saúde da família",
+      audience: "mães e pais de primeira viagem",
+      tone: "acolhedora e direta",
+    });
+    expect(prompt).toContain(
+      "Seu leitor prioritário é mães e pais de primeira viagem.",
+    );
+    expect(prompt).toContain("Sua voz é acolhedora e direta.");
+    expect(prompt).not.toContain("gestor, PM ou empreendedor");
+    // Nada do nicho de fábrica sobra nos exemplos.
+    expect(prompt).not.toMatch(
+      /IA & Dados|MachineLearning|Publish AI|comunicador de tecnologia/,
+    );
+  });
+});

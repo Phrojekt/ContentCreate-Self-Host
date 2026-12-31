@@ -19,6 +19,7 @@ import {
   outputDir,
   resolveFormat,
 } from "@/services/publishing";
+import { currentBrandId } from "@/services/brands/current-brand";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 import {
   getDraftDetail,
@@ -38,18 +39,19 @@ export default async function AgendaPage({
 }: {
   searchParams: Promise<{ semana?: string }>;
 }) {
+  const brandId = await currentBrandId();
   const { semana } = await searchParams;
   const now = new Date();
   const start = parseWeekParam(semana, now);
   const days = weekDays(start);
 
   const [approved, published] = await Promise.all([
-    listReviewQueue({ statuses: ["APPROVED"] }),
-    listReviewQueue({ statuses: ["PUBLISHED"] }),
+    listReviewQueue(brandId, { statuses: ["APPROVED"] }),
+    listReviewQueue(brandId, { statuses: ["PUBLISHED"] }),
   ]);
 
   const out = outputDir();
-  const settings = await getEffectiveSettings();
+  const settings = await getEffectiveSettings(brandId);
   const look = postLookOf(settings);
   const ready: ReadyItem[] = await Promise.all(
     approved

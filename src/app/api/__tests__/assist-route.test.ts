@@ -1,5 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// A marca vem do rascunho (DEC-048), sem banco nos testes.
+vi.mock("@/services/storage/draft-store", async (original) => ({
+  ...(await original<typeof import("@/services/storage/draft-store")>()),
+  getDraftBrandId: async () => "default",
+}));
+vi.mock("@/services/settings/settings-store", async () => {
+  const { defaultSettings } = await vi.importActual<
+    typeof import("@/lib/settings-schema")
+  >("@/lib/settings-schema");
+  return { getEffectiveSettings: async () => defaultSettings() };
+});
+
 vi.mock("@/services/orchestration", () => ({ buildSlideCompleter: vi.fn() }));
 vi.mock("@/services/publishing", async () => ({
   slideSchema: (

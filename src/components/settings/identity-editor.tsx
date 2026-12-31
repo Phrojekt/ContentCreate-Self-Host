@@ -12,6 +12,7 @@ import {
   type SocialNetwork,
 } from "@/lib/settings-schema";
 import { CategoriesEditor } from "./categories-editor";
+import { ImageryEditor } from "./imagery-editor";
 import { PaletteEditor } from "./palette-editor";
 import { BusyLabel } from "@/components/ui/busy-label";
 
@@ -24,13 +25,21 @@ const input =
 const btnPrimary =
   "h-11 rounded-[10px] border-0 bg-accent px-4 text-sm font-semibold text-white disabled:opacity-60";
 
-export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
+export function IdentityEditor({
+  initial,
+  isFactoryBrand,
+}: {
+  initial: AppSettingsData;
+  /** Só a marca de `config/` tem perfil e fontes de fábrica (DEC-048). */
+  isFactoryBrand: boolean;
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const { toast, show, hide } = useToast();
   const [profile, setProfile] = useState<Profile>(initial.profile);
   const [colors, setColors] = useState<Colors>(initial.colors);
   const [categories, setCategories] = useState(initial.categories);
+  const [imagery, setImagery] = useState(initial.imagery);
   const [resetCount, setResetCount] = useState(0);
   const [busy, setBusy] = useState<"profile" | "colors" | "reset" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,10 +82,15 @@ export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
       setProfile(res.settings.profile);
       setColors(res.settings.colors);
       setCategories(res.settings.categories);
+      setImagery(res.settings.imagery);
       setResetCount((n) => n + 1);
       setConfirmReset(false);
       setVersion((v) => v + 1);
-      show({ message: "Padrão de fábrica restaurado." });
+      show({
+        message: isFactoryBrand
+          ? "Padrão de fábrica restaurado."
+          : "Visual padrão restaurado.",
+      });
       startTransition(() => router.refresh());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao restaurar.");
@@ -186,6 +200,42 @@ export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
               seguem as palavras do tema em Fontes.
             </span>
           </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="audience" className="text-[13px] font-semibold">
+              Para quem você escreve
+            </label>
+            <textarea
+              id="audience"
+              rows={3}
+              maxLength={300}
+              value={profile.audience}
+              onChange={(e) => setP({ audience: e.target.value })}
+              placeholder="Ex.: pais de primeira viagem que querem decidir com calma"
+              className={`${input} h-auto py-2.5 leading-normal`}
+            />
+            <span className="text-xs text-muted">
+              Completa a frase “Seu leitor prioritário é…” no pedido ao
+              assistente.
+            </span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="tone" className="text-[13px] font-semibold">
+              Tom de voz
+            </label>
+            <textarea
+              id="tone"
+              rows={3}
+              maxLength={200}
+              value={profile.tone}
+              onChange={(e) => setP({ tone: e.target.value })}
+              placeholder="Ex.: próxima e bem-humorada, sem perder a precisão"
+              className={`${input} h-auto py-2.5 leading-normal`}
+            />
+            <span className="text-xs text-muted">
+              Completa a frase “Sua voz é…”. Regras mais específicas vão em
+              Memória.
+            </span>
+          </div>
         </div>
       </section>
 
@@ -213,13 +263,24 @@ export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
         }}
       />
 
+      <ImageryEditor
+        key={`img-${resetCount}`}
+        initial={imagery}
+        onSaved={(message) => {
+          show({ message });
+          startTransition(() => router.refresh());
+        }}
+      />
+
       <div className="flex justify-end">
         <button
           type="button"
           onClick={() => setConfirmReset(true)}
           className={btnSecondary}
         >
-          Restaurar padrão de fábrica
+          {isFactoryBrand
+            ? "Restaurar padrão de fábrica"
+            : "Restaurar visual padrão"}
         </button>
       </div>
 
@@ -228,8 +289,16 @@ export function IdentityEditor({ initial }: { initial: AppSettingsData }) {
         role="alertdialog"
         maxWidth={480}
         onClose={() => setConfirmReset(false)}
-        title="Restaurar o padrão de fábrica?"
-        description="Perfil, cores, palavras-chave e fontes voltam ao que está em config/. Rascunhos e Memória não mudam."
+        title={
+          isFactoryBrand
+            ? "Restaurar o padrão de fábrica?"
+            : "Restaurar o visual padrão?"
+        }
+        description={
+          isFactoryBrand
+            ? "Perfil, cores, categorias, palavras-chave, fontes e imagens de reserva voltam ao que está em config/. Rascunhos e Memória não mudam."
+            : "Cores, estilo e a limpeza automática da memória voltam ao padrão. Perfil, categorias, fontes, palavras e rascunhos não mudam."
+        }
         footer={
           <>
             <button

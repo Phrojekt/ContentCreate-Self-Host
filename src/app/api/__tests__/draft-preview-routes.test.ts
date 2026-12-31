@@ -38,6 +38,7 @@ const look = postLookOf(resolveSettings(null));
 
 function detail(): DraftDetail {
   return {
+    brandId: "default",
     draft: {
       id: "d1",
       status: "PENDING",
@@ -76,7 +77,7 @@ describe("GET /api/drafts/[id]/preview", () => {
         }),
       ),
     };
-    vi.mocked(buildRendererFromSettings).mockResolvedValue(renderer);
+    vi.mocked(buildRendererFromSettings).mockReturnValue(renderer);
   });
 
   it("renderiza o slide N com o mesmo PostData e formato da exportação", async () => {

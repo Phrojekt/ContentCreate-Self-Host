@@ -18,13 +18,21 @@ import type { JsonCompleter } from "@/services/llm/slide-assist";
 import {
   activeFeeds,
   activeInstagramAccounts,
+  activeNewsApiQueries,
   brandProfileOf,
   type BrandProfile,
 } from "@/lib/settings-schema";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
+import { listActiveBrandIds } from "@/services/brands/brand-store";
 import type { CategoriesConfig } from "@/lib/categories";
 import { OllamaLlmProvider } from "@/services/llm/ollama-provider";
-import { syncManualEpisodic, syncManualMemory } from "@/services/memory";
+import {
+  cleanupLearnedMemory,
+  embedPendingMemory,
+  recallMemory,
+  recallPinnedMemory,
+  syncFactoryMemory,
+} from "@/services/memory";
 import { generateDraftFromLink } from "@/services/pipeline/from-link";
 import { runPipeline } from "@/services/pipeline/pipeline";
 import { saveDraft } from "@/services/storage/draft-store";
@@ -107,8 +115,12 @@ export function buildSlideCompleter(profile?: BrandProfile): JsonCompleter {
   return buildInnerProvider(profile);
 }
 
-/** LLM default da esteira: provedor puro (acima) dentro do AgenticRagProvider. */
+/**
+ * LLM default da esteira: provedor puro (acima) dentro do AgenticRagProvider,
+ * com a memória ligada à marca (DEC-048).
+ */
 export function buildLlm(
+  brandId: string,
   embedder?: EmbeddingProvider,
   profile?: BrandProfile,
   categories?: CategoriesConfig,
@@ -118,15 +130,65 @@ export function buildLlm(
     ...(profile ? { handle: profile.handle, niche: profile.niche } : {}),
     ...(categories ? { categories } : {}),
     ...(embedder ? { embedder } : {}),
+    ...(projectConfig.memory.enabled
+      ? {
+          recallPinned: (category) => recallPinnedMemory(brandId, category),
+          recallMemory: (e, text, opts) =>
+            recallMemory(e, text, { ...opts, brandId }),
+        }
+      : {}),
     memoryTopK: projectConfig.memory.topK,
   });
 }
 
+/** Leva `config/` ao banco e indexa o que falta, antes de gerar. Fail-safe. */
+async function refreshMemory(
+  brandId: string,
+  embedder: EmbeddingProvider,
+): Promise<void> {
+  try {
+    await syncFactoryMemory(brandId);
+    await embedPendingMemory(embedder);
+  } catch (err) {
+    logger.warn({ err }, "Sync/indexação da memória falhou (fail-safe)");
+  }
+}
+
 /**
- * Roda a esteira UMA vez, orquestrada (timing + notificação). Entrada única
- * usada pela rota manual, pela CLI e pelo agendador.
+ * Roda a esteira de cada marca em uso, uma de cada vez (dividem o mesmo LLM).
+ * Usada pelo agendador e pela CLI. Uma marca com problema não impede as outras;
+ * marca ainda sem fonte é pulada.
+ */
+export async function runPipelineForAllBrands(
+  trigger: RunTriggerKind,
+): Promise<{ brandId: string; outcome?: OrchestrationOutcome }[]> {
+  const done: { brandId: string; outcome?: OrchestrationOutcome }[] = [];
+  for (const brandId of await listActiveBrandIds()) {
+    try {
+      const s = await getEffectiveSettings(brandId);
+      const sources =
+        activeFeeds(s).length +
+        activeInstagramAccounts(s).length +
+        activeNewsApiQueries(s).length;
+      if (sources === 0) {
+        logger.info({ brandId }, "Esteira: marca sem fontes ativas — pulada");
+        continue;
+      }
+      done.push({ brandId, outcome: await runPipelineOnce(brandId, trigger) });
+    } catch (err) {
+      logger.error({ err, brandId }, "Esteira: a rodada da marca não começou");
+      done.push({ brandId });
+    }
+  }
+  return done;
+}
+
+/**
+ * Roda a esteira de UMA marca, orquestrada (timing + notificação). Entrada
+ * única usada pela rota manual, pela CLI e pelo agendador.
  */
 export async function runPipelineOnce(
+  brandId: string,
   trigger: RunTriggerKind = "MANUAL",
 ): Promise<OrchestrationOutcome> {
   // Um único embedder serve a dedup semântica (Bloco 2) E a memória de
@@ -137,27 +199,13 @@ export async function runPipelineOnce(
       : undefined;
 
   if (embedder && projectConfig.memory.enabled) {
-    try {
-      await syncManualMemory(embedder);
-    } catch (err) {
-      logger.warn(
-        { err },
-        "Sync da memória procedural manual falhou (fail-safe)",
-      );
-    }
-    try {
-      await syncManualEpisodic(embedder);
-    } catch (err) {
-      logger.warn(
-        { err },
-        "Sync da memória episódica manual falhou (fail-safe)",
-      );
-    }
+    await refreshMemory(brandId, embedder);
   }
 
   // Identidade, palavras-chave e feeds editáveis na UI (DEC-027).
-  const settings = await getEffectiveSettings();
+  const settings = await getEffectiveSettings(brandId);
   const llm = buildLlm(
+    brandId,
     projectConfig.memory.enabled ? embedder : undefined,
     brandProfileOf(settings),
     settings.categories,
@@ -170,17 +218,23 @@ export async function runPipelineOnce(
   const outcome = await runOrchestratedPipeline({
     run: ({ runId }) =>
       runPipeline(llm, {
+        brandId,
         embedder,
         extractor,
         feeds: activeFeeds(settings),
         instagram: activeInstagramAccounts(settings),
+        newsApiQueries: activeNewsApiQueries(settings),
         keywords: settings.keywords,
-        selectImage: buildImageSelector(),
+        selectImage: buildImageSelector(settings.imagery),
         ...(runId ? { pipelineRunId: runId } : {}),
       }),
     trigger,
-    runLog: { start: startRun, finish: finishRun },
+    runLog: {
+      start: (kind, startedAt) => startRun(brandId, kind, startedAt),
+      finish: finishRun,
+    },
     notifier,
+    brandName: settings.profile.brandName,
     lock: {
       acquire: () => acquirePipelineLock(holder),
       release: () => releasePipelineLock(),
@@ -191,12 +245,18 @@ export async function runPipelineOnce(
   if (!outcome.skipped) {
     try {
       await purgeExpiredRejected(
+        brandId,
         new Date(),
         projectConfig.retention.rejectedDays,
         { outputDir: outputDir() },
       );
     } catch (err) {
       logger.warn({ err }, "Expurgo de descartados falhou (fail-safe)");
+    }
+    try {
+      await cleanupLearnedMemory(brandId, new Date(), settings.memory);
+    } catch (err) {
+      logger.warn({ err }, "Limpeza da memória falhou (fail-safe)");
     }
   }
   return outcome;
@@ -206,12 +266,18 @@ export async function runPipelineOnce(
  * Gera um rascunho a partir de um link colado na UI (UI-33, DEC-026) com a
  * composição default (mesmo LLM/memória da esteira, mesmo lock).
  */
-export async function generateFromLinkOnce(url: string) {
+export async function generateFromLinkOnce(brandId: string, url: string) {
   const embedder = projectConfig.memory.enabled
     ? buildEmbeddingProvider()
     : undefined;
-  const settings = await getEffectiveSettings();
-  const llm = buildLlm(embedder, brandProfileOf(settings), settings.categories);
+  if (embedder) await refreshMemory(brandId, embedder);
+  const settings = await getEffectiveSettings(brandId);
+  const llm = buildLlm(
+    brandId,
+    embedder,
+    brandProfileOf(settings),
+    settings.categories,
+  );
   const extractor = new HttpArticleExtractor();
   const holder = lockHolderId();
   return generateDraftFromLink(url, {
@@ -222,11 +288,11 @@ export async function generateFromLinkOnce(url: string) {
       release: () => releasePipelineLock(),
     },
     isProcessed: async (item) =>
-      (await filterAlreadyProcessed([item])).length === 0,
-    saveNewsItem,
-    saveDraft,
-    markAsProcessed,
-    selectImage: buildImageSelector(),
+      (await filterAlreadyProcessed(brandId, [item])).length === 0,
+    saveNewsItem: (item) => saveNewsItem(brandId, item),
+    saveDraft: (input) => saveDraft({ ...input, brandId }),
+    markAsProcessed: (items) => markAsProcessed(brandId, items),
+    selectImage: buildImageSelector(settings.imagery),
     saveNewsItemImage,
   });
 }

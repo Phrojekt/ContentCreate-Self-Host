@@ -7,6 +7,7 @@ import { SLIDE_ASSIST_INSTRUCTIONS } from "@/services/llm/slide-assist";
 import { buildSlideCompleter } from "@/services/orchestration";
 import { assistSlide, slideSchema } from "@/services/publishing";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
+import { getDraftBrandId } from "@/services/storage/draft-store";
 
 const bodySchema = z.object({
   /** Slide de corpo, 1-based. */
@@ -32,7 +33,9 @@ export async function POST(
   try {
     const { id } = await context.params;
     const body = bodySchema.parse(await request.json());
-    const profile = brandProfileOf(await getEffectiveSettings());
+    const profile = brandProfileOf(
+      await getEffectiveSettings(await getDraftBrandId(id)),
+    );
     const result = await assistSlide(
       id,
       body.index,

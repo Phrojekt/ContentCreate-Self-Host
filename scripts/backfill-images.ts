@@ -5,12 +5,15 @@
 //   npx tsx scripts/backfill-images.ts --apply   # grava
 //   npx tsx scripts/backfill-images.ts --apply --force   # refaz até os já verificados
 //   npx tsx scripts/backfill-images.ts --apply --force --foreign   # só quem ainda não tem capa própria
+//   ... --marca <id>                            # outra marca (padrão: a de fábrica)
 //
 // Aprovados NÃO entram: os arquivos exportados já foram gerados e a foto nova
 // não os alteraria (devolva à revisão para refazer).
 
 import "dotenv/config";
 
+import { getEffectiveSettings } from "../src/services/settings/settings-store";
+import { brandFromArgsOrDefault } from "./brand-arg";
 import { prisma } from "../src/lib/prisma";
 import {
   backfillImages,
@@ -24,13 +27,15 @@ async function main() {
   const apply = process.argv.includes("--apply");
   const force = process.argv.includes("--force");
   const foreignOnly = process.argv.includes("--foreign");
+  const brandId = await brandFromArgsOrDefault();
+  const { imagery } = await getEffectiveSettings(brandId);
   const extractor = new HttpArticleExtractor();
 
   const summary = await backfillImages({
     force,
     targets: async (): Promise<BackfillTarget[]> => {
       const rows = await prisma.draft.findMany({
-        where: { status: "PENDING" },
+        where: { brandId, status: "PENDING" },
         include: { newsItem: true },
         orderBy: { createdAt: "desc" },
       });
@@ -53,7 +58,7 @@ async function main() {
     },
     pageCandidates: async (url) =>
       (await extractor.extractPage(url))?.imageCandidates ?? [],
-    select: buildImageSelector(),
+    select: buildImageSelector(imagery),
     ...(apply ? { save: saveNewsItemImage } : {}),
     onItem: (r) => {
       const tag =

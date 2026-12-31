@@ -8,6 +8,7 @@ import { QUALITY_MIN_SCORE } from "@/constants/quality";
 import { formatAge, formatUsd } from "@/lib/format";
 import { daysUntilPurge } from "@/lib/retention";
 import { buildBriefing, runFunnel } from "@/lib/run-insights";
+import { currentBrandId } from "@/services/brands/current-brand";
 import { listMemoryEntries } from "@/services/memory";
 import {
   countDecisionsSince,
@@ -47,19 +48,22 @@ function lessonLine(content: string): string {
 }
 
 export default async function InicioPage() {
+  const brandId = await currentBrandId();
   const now = new Date();
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
 
   const [lastRun, pending, rejected, week, lessons, recentRuns] =
     await Promise.all([
-      getLastRun(),
-      listReviewQueue({ statuses: ["PENDING"] }),
-      listReviewQueue({ statuses: ["REJECTED"] }),
-      countDecisionsSince(weekAgo),
-      listMemoryEntries({ feedbackOnly: true, since: weekAgo, limit: 5 }).catch(
-        () => [],
-      ),
-      listRecentRuns(6),
+      getLastRun(brandId),
+      listReviewQueue(brandId, { statuses: ["PENDING"] }),
+      listReviewQueue(brandId, { statuses: ["REJECTED"] }),
+      countDecisionsSince(brandId, weekAgo),
+      listMemoryEntries(brandId, {
+        feedbackOnly: true,
+        since: weekAgo,
+        limit: 5,
+      }).catch(() => []),
+      listRecentRuns(brandId, 6),
     ]);
   const failingSources = sourcesFailingConsecutively(
     recentRuns
