@@ -11,7 +11,8 @@ export type ImageOrigin =
   | "article" // <img> dentro do <article>
   | "link" // <link rel="image_src">
   | "generated" // ilustração gerada por IA local (DEC-042)
-  | "stock"; // foto de banco gratuito, tratada (DEC-043)
+  | "stock" // foto de banco gratuito, tratada (DEC-043)
+  | "upload"; // foto enviada pelo dono (DEC-047)
 
 /** Uma imagem candidata a capa, ainda NÃO baixada/validada. */
 export interface ImageCandidate {

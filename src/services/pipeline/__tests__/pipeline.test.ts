@@ -63,10 +63,10 @@ describe("runPipeline", () => {
     // Defaults: storage passa os itens sem modificar e é no-op
     vi.mocked(
       filterAlreadyProcessed as MockedFunction<typeof filterAlreadyProcessed>,
-    ).mockImplementation(async (items) => items);
+    ).mockImplementation(async (_brandId, items) => items);
     vi.mocked(
       saveNewsItem as MockedFunction<typeof saveNewsItem>,
-    ).mockImplementation(async (item) => ({
+    ).mockImplementation(async (_brandId, item) => ({
       id: "db-id",
       ...item,
       imageUrl: item.imageUrl ?? null,
@@ -96,13 +96,18 @@ describe("runPipeline", () => {
       errors: [],
     });
 
-    const result = await runPipeline(mockLlm());
+    const result = await runPipeline(mockLlm(), { brandId: "b1" });
 
     expect(result.collected).toBe(2);
     expect(result.draftsCreated).toBe(2);
     expect(result.errors).toHaveLength(0);
     expect(saveDraft).toHaveBeenCalledTimes(2);
     expect(markAsProcessed).toHaveBeenCalledTimes(1);
+    // Tudo que a rodada grava ou consulta é da marca dela (DEC-048).
+    expect(vi.mocked(saveDraft).mock.calls[0]![0].brandId).toBe("b1");
+    expect(vi.mocked(saveNewsItem).mock.calls[0]![0]).toBe("b1");
+    expect(vi.mocked(filterAlreadyProcessed).mock.calls[0]![0]).toBe("b1");
+    expect(vi.mocked(markAsProcessed).mock.calls[0]![0]).toBe("b1");
   });
 
   it("DEC-027: coleta os feeds e filtra pelas palavras salvos na UI", async () => {
@@ -122,6 +127,7 @@ describe("runPipeline", () => {
     ];
 
     const result = await runPipeline(mockLlm(), {
+      brandId: "b1",
       feeds,
       keywords: { required: ["tesouro direto"], blocked: [] },
     });
@@ -148,7 +154,10 @@ describe("runPipeline", () => {
       },
     );
 
-    const result = await runPipeline(mockLlm(), { pipelineRunId: "run-9" });
+    const result = await runPipeline(mockLlm(), {
+      brandId: "b1",
+      pipelineRunId: "run-9",
+    });
 
     expect(vi.mocked(saveDraft).mock.calls[0]![0]).toMatchObject({
       pipelineRunId: "run-9",
@@ -168,7 +177,7 @@ describe("runPipeline", () => {
       errors: [],
     });
 
-    const result = await runPipeline(mockLlm());
+    const result = await runPipeline(mockLlm(), { brandId: "b1" });
 
     expect(result.collected).toBe(0);
     expect(result.draftsCreated).toBe(0);
@@ -200,7 +209,7 @@ describe("runPipeline", () => {
       })
       .mockRejectedValueOnce(new Error("LLM indisponível"));
 
-    const result = await runPipeline(llm);
+    const result = await runPipeline(llm, { brandId: "b1" });
 
     expect(result.draftsCreated).toBe(1);
     expect(result.errors).toHaveLength(1);
@@ -214,7 +223,7 @@ describe("runPipeline", () => {
       errors: [{ sourceId: "rss", error: new Error("Timeout ao conectar") }],
     });
 
-    const result = await runPipeline(mockLlm());
+    const result = await runPipeline(mockLlm(), { brandId: "b1" });
 
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toMatch(/rss/);
@@ -243,7 +252,7 @@ describe("runPipeline", () => {
       ]),
     };
 
-    const result = await runPipeline(mockLlm(), { embedder });
+    const result = await runPipeline(mockLlm(), { brandId: "b1", embedder });
 
     expect(embedder.embed).toHaveBeenCalledOnce();
     expect(result.afterSemantic).toBe(1);
@@ -273,7 +282,7 @@ describe("runPipeline", () => {
     };
 
     const llm = mockLlm();
-    const result = await runPipeline(llm, { embedder });
+    const result = await runPipeline(llm, { brandId: "b1", embedder });
 
     expect(result.afterSemantic).toBe(1);
     expect(result.draftsCreated).toBe(1);
@@ -295,7 +304,7 @@ describe("runPipeline", () => {
     });
 
     const llm = mockLlm();
-    const result = await runPipeline(llm);
+    const result = await runPipeline(llm, { brandId: "b1" });
 
     expect(result.selected).toBe(1);
     expect(result.skippedThinContent).toBe(1);
@@ -304,7 +313,7 @@ describe("runPipeline", () => {
     expect(saveDraft).not.toHaveBeenCalled();
     // Mesmo descartado, é marcado como processado (não re-buscar toda rodada).
     expect(markAsProcessed).toHaveBeenCalledTimes(1);
-    const marked = vi.mocked(markAsProcessed).mock.calls[0]![0];
+    const marked = vi.mocked(markAsProcessed).mock.calls[0]![1];
     expect(marked).toHaveLength(1);
   });
 
@@ -325,7 +334,7 @@ describe("runPipeline", () => {
       errors: [],
     });
 
-    const result = await runPipeline(mockLlm());
+    const result = await runPipeline(mockLlm(), { brandId: "b1" });
 
     expect(result.selected).toBe(2);
     expect(result.skippedThinContent).toBe(1);
@@ -354,7 +363,7 @@ describe("runPipeline", () => {
       embed: vi.fn().mockRejectedValue(new Error("ollama caiu")),
     };
 
-    const result = await runPipeline(mockLlm(), { embedder });
+    const result = await runPipeline(mockLlm(), { brandId: "b1", embedder });
 
     expect(result.afterSemantic).toBe(2); // pulou a dedup, manteve os 2
     expect(result.draftsCreated).toBe(2);
@@ -388,12 +397,12 @@ describe("runPipeline", () => {
     };
     const llm = mockLlm();
 
-    const result = await runPipeline(llm, { extractor });
+    const result = await runPipeline(llm, { brandId: "b1", extractor });
 
     expect(llm.summarize).toHaveBeenCalledTimes(1);
     expect(result.draftsCreated).toBe(1);
     // A velha vira decisão terminal: marcada como processada, não volta.
-    const marked = vi.mocked(markAsProcessed).mock.calls[0]![0];
+    const marked = vi.mocked(markAsProcessed).mock.calls[0]![1];
     expect(marked.map((i) => i.url).sort()).toEqual([
       "https://nova.com/b",
       "https://velha.com/a",

@@ -82,6 +82,21 @@ describe("AgenticRagProvider", () => {
     );
   });
 
+  it("regras fixas entram desde a 1ª tentativa, mesmo sem embedder (DEC-047)", async () => {
+    const inner = fakeInner([badOutput(), goodOutput()]);
+    const recallPinned = vi
+      .fn()
+      .mockResolvedValue([{ id: "user:1", content: "Fixa.", category: null }]);
+    const provider = new AgenticRagProvider(inner, { recallPinned });
+
+    await provider.summarize(newsItem());
+
+    expect(recallPinned).toHaveBeenCalledOnce();
+    for (const [sent] of inner.summarize.mock.calls as [NewsItem][]) {
+      expect(sent.learnedGuidance?.[0]).toBe("Fixa.");
+    }
+  });
+
   it("sem embedder, ainda regenera com feedback corretivo até passar (fail-safe)", async () => {
     const inner = fakeInner([badOutput(), goodOutput()]);
     const provider = new AgenticRagProvider(inner, { maxAttempts: 3 });

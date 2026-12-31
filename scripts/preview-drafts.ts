@@ -3,19 +3,25 @@
 // + post.json. NÃO aprova nem publica nada — o status continua PENDING (DEC-011).
 //
 //   npm run preview:drafts
+//   npm run preview:drafts -- --marca <id>   # outra marca (padrão: a de fábrica)
 //
 // Saída: ./output/preview/<draftId>/  (abra no explorador de arquivos)
 
 import "dotenv/config";
 
+import { brandFromArgsOrDefault } from "./brand-arg";
+
 async function main() {
   const { listPendingDrafts } =
     await import("../src/services/storage/draft-store.js");
-  const { previewDraft, SchedulerPublisher, buildDefaultRenderer } =
+  const { previewDraft, SchedulerPublisher, buildRendererFromSettings } =
     await import("../src/services/publishing/index.js");
+  const { getEffectiveSettings } =
+    await import("../src/services/settings/settings-store.js");
   const { join } = await import("node:path");
 
-  const drafts = await listPendingDrafts();
+  const brandId = await brandFromArgsOrDefault();
+  const drafts = await listPendingDrafts(brandId);
   if (drafts.length === 0) {
     console.log(
       "Nenhum rascunho PENDING. Rode `npm run pipeline:run` primeiro.",
@@ -24,7 +30,9 @@ async function main() {
   }
 
   const outDir = join("./output", "preview");
-  const renderer = buildDefaultRenderer();
+  const renderer = buildRendererFromSettings(
+    await getEffectiveSettings(brandId),
+  );
   const publisher = new SchedulerPublisher({ outDir });
 
   console.log(`Gerando preview de ${drafts.length} rascunho(s) em ${outDir}\n`);

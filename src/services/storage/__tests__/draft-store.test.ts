@@ -109,10 +109,10 @@ describe("listReviewQueue / countDraftsByStatus (UI v2)", () => {
       },
     ] as never);
 
-    const list = await listReviewQueue({ statuses: ["APPROVED"] });
+    const list = await listReviewQueue("b1", { statuses: ["APPROVED"] });
 
     expect(vi.mocked(prisma.draft.findMany).mock.calls[0]![0]).toMatchObject({
-      where: { status: { in: ["APPROVED"] } },
+      where: { brandId: "b1", status: { in: ["APPROVED"] } },
     });
     expect(list[0]).toMatchObject({
       id: "d1",
@@ -122,9 +122,9 @@ describe("listReviewQueue / countDraftsByStatus (UI v2)", () => {
 
   it("sem filtro lista PENDING + APPROVED (compatível com a v1)", async () => {
     vi.mocked(prisma.draft.findMany).mockResolvedValue([] as never);
-    await listReviewQueue();
+    await listReviewQueue("b1");
     expect(vi.mocked(prisma.draft.findMany).mock.calls[0]![0]).toMatchObject({
-      where: { status: { in: ["PENDING", "APPROVED"] } },
+      where: { brandId: "b1", status: { in: ["PENDING", "APPROVED"] } },
     });
   });
 
@@ -133,7 +133,7 @@ describe("listReviewQueue / countDraftsByStatus (UI v2)", () => {
       { status: "PENDING", _count: { _all: 7 } },
       { status: "REJECTED", _count: { _all: 2 } },
     ] as never);
-    expect(await countDraftsByStatus()).toEqual({
+    expect(await countDraftsByStatus("b1")).toEqual({
       PENDING: 7,
       APPROVED: 0,
       REJECTED: 2,
@@ -183,6 +183,7 @@ describe("saveDraft — nota de qualidade e rodada (UI-20/UI-21)", () => {
 
   it("persiste qualityScore, qualityReport e pipelineRunId", async () => {
     await saveDraft({
+      brandId: "b1",
       newsItemId: "n1",
       pipelineRunId: "run-1",
       output: {
@@ -199,6 +200,7 @@ describe("saveDraft — nota de qualidade e rodada (UI-20/UI-21)", () => {
     });
     const data = vi.mocked(prisma.draft.create).mock.calls[0]![0]
       .data as Record<string, unknown>;
+    expect(data.brandId).toBe("b1");
     expect(data.qualityScore).toBe(88);
     expect(data.pipelineRunId).toBe("run-1");
     expect(JSON.parse(data.qualityReport as string)).toEqual({
@@ -210,6 +212,7 @@ describe("saveDraft — nota de qualidade e rodada (UI-20/UI-21)", () => {
 
   it("sem quality (provider puro) não grava nota", async () => {
     await saveDraft({
+      brandId: "b1",
       newsItemId: "n1",
       output: { shortTitle: "T", caption: "C", hashtags: [] },
     });

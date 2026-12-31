@@ -62,6 +62,24 @@ export function galleryOf(imageMeta: string | null | undefined): {
   }
 }
 
+const OWN_ORIGINS: ReadonlySet<unknown> = new Set<ImageOrigin>([
+  "stock",
+  "generated",
+  "upload",
+]);
+
+/** Origem própria: banco licenciado, gerada ou enviada pelo dono (DEC-045). */
+export function isOwnOrigin(origin: unknown): boolean {
+  return OWN_ORIGINS.has(origin);
+}
+
+/** Capa que veio do portal/feed, e não do próprio dono (DEC-045). */
+export function isThirdPartyCover(
+  info: Pick<CoverImageInfo, "url" | "origin">,
+): boolean {
+  return info.url !== null && !isOwnOrigin(info.origin);
+}
+
 /** Rótulo de tela da origem da imagem. */
 export const IMAGE_ORIGIN_LABEL: Record<ImageOrigin, string> = {
   og: "imagem de compartilhamento",
@@ -72,6 +90,7 @@ export const IMAGE_ORIGIN_LABEL: Record<ImageOrigin, string> = {
   link: "imagem indicada",
   generated: "ilustração gerada por IA",
   stock: "foto de banco de imagens",
+  upload: "foto enviada por você",
 };
 
 function str(v: unknown): string | null {

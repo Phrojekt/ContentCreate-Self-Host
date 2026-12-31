@@ -31,7 +31,12 @@ import {
   saveNewsItem,
   saveNewsItemImage,
 } from "@/services/storage/news-item-store";
-import type { InstagramAccountConfig, NewsItem, RssFeedConfig } from "@/types";
+import type {
+  InstagramAccountConfig,
+  NewsApiQueryConfig,
+  NewsItem,
+  RssFeedConfig,
+} from "@/types";
 import { buildSourceStats, type SourceStat } from "./source-stats";
 
 export interface PipelineResult {
@@ -52,6 +57,8 @@ export interface PipelineResult {
 }
 
 export interface PipelineDeps {
+  /** Marca da rodada (DEC-048): dona de tudo que for gravado. */
+  brandId: string;
   /** Provider de embeddings p/ dedup semântica. Ausente → etapa pulada. */
   embedder?: EmbeddingProvider;
   /** Extrator de artigo p/ ler o texto integral. Ausente → usa só o resumo. */
@@ -62,6 +69,8 @@ export interface PipelineDeps {
   feeds?: RssFeedConfig[];
   /** Contas do Instagram ativas (DEC-035). Default: config/sources.ts. */
   instagram?: InstagramAccountConfig[];
+  /** Buscas em API de notícias ativas. Default: config/sources.ts. */
+  newsApiQueries?: NewsApiQueryConfig[];
   /** Palavras-chave (DEC-027). Default: config/keywords.ts. */
   keywords?: KeywordsConfig;
   /**
@@ -80,7 +89,7 @@ export interface PipelineDeps {
  */
 export async function runPipeline(
   llm: LlmProvider,
-  deps: PipelineDeps = {},
+  deps: PipelineDeps,
 ): Promise<PipelineResult> {
   const errors: string[] = [];
 
@@ -91,6 +100,7 @@ export async function runPipeline(
     onFeedFailed: (name) => failedFeeds.push(name),
     feeds,
     ...(deps.instagram ? { instagram: deps.instagram } : {}),
+    ...(deps.newsApiQueries ? { newsApiQueries: deps.newsApiQueries } : {}),
   });
   const configuredSources = feeds.map((f) => f.sourceName);
   const fullArticleSources: string[] = [];
@@ -120,7 +130,10 @@ export async function runPipeline(
   );
 
   // 4. Filtro de já-processados (persistência entre rodadas)
-  const afterAlreadyProcessed = await filterAlreadyProcessed(afterFilter);
+  const afterAlreadyProcessed = await filterAlreadyProcessed(
+    deps.brandId,
+    afterFilter,
+  );
   logger.info(
     { before: afterFilter.length, after: afterAlreadyProcessed.length },
     "Filtro de já-processados",
@@ -174,7 +187,7 @@ export async function runPipeline(
 
   for (const [i, item] of selected.entries()) {
     try {
-      const dbItem = await saveNewsItem(item);
+      const dbItem = await saveNewsItem(deps.brandId, item);
       // Lê o artigo integral (só dos selecionados) p/ um resumo melhor.
       const enriched = deps.extractor
         ? await enrichWithArticle(deps.extractor, item)
@@ -233,6 +246,7 @@ export async function runPipeline(
       );
       const llmOutput = await llm.summarize(enriched);
       await saveDraft({
+        brandId: deps.brandId,
         newsItemId: dbItem.id,
         output: llmOutput,
         ...(deps.pipelineRunId ? { pipelineRunId: deps.pipelineRunId } : {}),
@@ -265,7 +279,7 @@ export async function runPipeline(
 
   // 8. Marca como processados os que geraram rascunho E os descartados por conteúdo.
   // Itens que falharam por erro (catch) NÃO entram — podem ser reprocessados.
-  await markAsProcessed(processedItems);
+  await markAsProcessed(deps.brandId, processedItems);
 
   const estimatedCostUsd = sumCosts(costs).totalUsd;
   logger.info(

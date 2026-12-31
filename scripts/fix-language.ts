@@ -4,10 +4,13 @@
 //
 //   npx tsx scripts/fix-language.ts            # só mostra o que mudaria
 //   npx tsx scripts/fix-language.ts --apply    # grava no banco
+//   ... --marca <id>                            # outra marca (padrão: a de fábrica)
 //
 // Não aprova nem publica nada (DEC-011); rascunhos já aprovados não são tocados.
 
 import "dotenv/config";
+
+import { brandFromArgsOrDefault } from "./brand-arg";
 
 const APPLY = process.argv.includes("--apply");
 
@@ -33,11 +36,12 @@ async function main() {
     await import("../src/services/settings/settings-store.js");
   const { brandProfileOf } = await import("../src/lib/settings-schema.js");
 
-  const settings = await getEffectiveSettings();
+  const brandId = await brandFromArgsOrDefault();
+  const settings = await getEffectiveSettings(brandId);
   const profile = brandProfileOf(settings);
   const completer = buildSlideCompleter(profile);
 
-  const drafts = await listPendingDrafts();
+  const drafts = await listPendingDrafts(brandId);
   let touched = 0;
 
   for (const d of drafts) {

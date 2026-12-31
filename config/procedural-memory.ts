@@ -31,7 +31,7 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
   {
     id: "regra-lead-especifico",
     content:
-      "O lead de cada slide precisa conter uma palavra ou ideia que só existe NESTA notícia — um nome, um verbo de ação concreto, o objeto específico do fato. Um lead genérico o bastante para caber em qualquer notícia de IA está errado.",
+      "O lead de cada slide precisa conter uma palavra ou ideia que só existe NESTA notícia — um nome, um verbo de ação concreto, o objeto específico do fato. Um lead genérico o bastante para caber em qualquer notícia do tema está errado.",
   },
   {
     id: "regra-zero-invencao",
@@ -41,7 +41,7 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
   {
     id: "regra-vocabulario-proibido",
     content:
-      "Evite clichês vazios: 'especialistas alertam', 'tendência cresce', 'a IA avança', 'novas possibilidades', 'impacto significativo', 'representa um avanço'. Prefira sujeito concreto e verbo de ação.",
+      "Evite clichês vazios: 'especialistas alertam', 'tendência cresce', 'o setor avança', 'novas possibilidades', 'impacto significativo', 'representa um avanço'. Prefira sujeito concreto e verbo de ação.",
   },
   {
     id: "regra-cta-final",
@@ -67,17 +67,17 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
   {
     id: "regra-gancho-formulas",
     content:
-      "A capa (shortTitle) precisa usar uma das 6 fórmulas de gancho — número que ancora, curiosity gap sem clickbait vazio, contraste antes/depois, o que está em jogo, contraintuitivo, ou pergunta específica — nunca uma manchete-rótulo genérica que caiba em qualquer notícia de IA.",
+      "A capa (shortTitle) precisa usar uma das 6 fórmulas de gancho — número que ancora, curiosity gap sem clickbait vazio, contraste antes/depois, o que está em jogo, contraintuitivo, ou pergunta específica — nunca uma manchete-rótulo genérica que caiba em qualquer notícia do tema.",
   },
   {
     id: "regra-e-dai",
     content:
-      "Todo slide de contexto responde 'por que isso importa para quem decide' (o gestor/PM/empreendedor). Um slide sem 'e daí' concreto não entra no carrossel — fato empilhado sem consequência prática é o principal anti-padrão da conta.",
+      "Todo slide de contexto responde 'por que isso importa para quem lê' (o público do perfil). Um slide sem 'e daí' concreto não entra no carrossel — fato empilhado sem consequência prática é o principal anti-padrão da conta.",
   },
   {
     id: "regra-leitura-dupla",
     content:
-      "O texto precisa ser entendido pelo leitor-decisor E validado como correto por um leitor técnico — nunca simplificar ao ponto de ficar errado. Se um dos dois travar, o post não está pronto.",
+      "O texto precisa ser entendido pelo leitor comum E validado como correto por um especialista — nunca simplificar ao ponto de ficar errado. Se um dos dois travar, o post não está pronto.",
   },
   {
     id: "regra-hype-sinal",
@@ -116,7 +116,7 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
   {
     id: "com-lasswell-mensagem-central",
     content:
-      "Antes de escrever, responda: quem diz (a conta, voz sóbria), o quê (UMA mensagem central em até 20 palavras: fato + 'e daí'), a quem (o decisor não técnico), em que canal (carrossel no celular, 3 s na capa) e com que efeito (salvar, enviar ou comentar). Slide que não serve à mensagem central é ruído e sai.",
+      "Antes de escrever, responda: quem diz (a conta, voz sóbria), o quê (UMA mensagem central em até 20 palavras: fato + 'e daí'), a quem (o público do perfil), em que canal (carrossel no celular, 3 s na capa) e com que efeito (salvar, enviar ou comentar). Slide que não serve à mensagem central é ruído e sai.",
   },
   {
     id: "com-ruido-sinal",
@@ -131,7 +131,7 @@ export const proceduralMemory: ProceduralMemorySeed[] = [
   {
     id: "com-enquadramento-etico",
     content:
-      "O enquadramento (ameaça, oportunidade, custo, conflito, novidade) é escolha ética: use o que o FATO sustenta, nunca o que dá mais clique. Notícia de demissão não vira 'IA rouba empregos' se a matéria não diz isso. Declare a incerteza quando existir ('a empresa afirma', 'ainda sem dados independentes').",
+      "O enquadramento (ameaça, oportunidade, custo, conflito, novidade) é escolha ética: use o que o FATO sustenta, nunca o que dá mais clique. Notícia de demissão não vira 'fim da profissão' se a matéria não diz isso. Declare a incerteza quando existir ('a empresa afirma', 'ainda sem dados independentes').",
   },
   {
     id: "com-carga-cognitiva",

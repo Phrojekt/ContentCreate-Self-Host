@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { episodicSeed } from "@config/episodic-seed";
-import { proceduralMemory } from "@config/procedural-memory";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import type { EmbeddingProvider } from "@/services/embedding";
 import { selectVariant } from "@/services/rendering/theme-selector";
+import { MEMORY_PINNED_MAX } from "@/lib/memory-rules";
 import { rejectionLabel, type RejectionReason } from "@/constants/rejection";
 import type { DraftDetail } from "@/services/storage/draft-store";
 
@@ -24,7 +23,7 @@ export interface RecalledMemory {
  * com cast `::vector` (forma documentada pelo pgvector para drivers sem
  * suporte nativo ao tipo).
  */
-function toVectorLiteral(vector: number[]): string {
+export function toVectorLiteral(vector: number[]): string {
   return `[${vector.join(",")}]`;
 }
 
@@ -34,7 +33,9 @@ function toVectorLiteral(vector: number[]): string {
  * distância de cosseno, DEC-021). Filtra por `kind` e, quando informada, por
  * `category` OU entradas genéricas (`category: null`) — uma regra de "data"
  * nunca aparece pra "business", mas uma regra sem categoria vale pra qualquer
- * post.
+ * post. Só da marca pedida: o MATERIALIZED separa as entradas dela ANTES de
+ * ordenar, porque o índice HNSW filtra depois de escolher os vizinhos e devolveria
+ * de menos quando as mais parecidas são de outra marca (DEC-048).
  *
  * Fail-safe: qualquer erro (embedder indisponível, etc.) devolve `[]` e loga
  * — a ausência de memória nunca derruba a geração (mesma filosofia da dedup
@@ -43,15 +44,22 @@ function toVectorLiteral(vector: number[]): string {
 export async function recallMemory(
   embedder: EmbeddingProvider,
   queryText: string,
-  opts: { kind: "PROCEDURAL" | "EPISODIC"; category?: string; topK: number },
+  opts: {
+    brandId: string;
+    kind: "PROCEDURAL" | "EPISODIC";
+    category?: string;
+    topK: number;
+  },
 ): Promise<RecalledMemory[]> {
   try {
     // Poupa a chamada de embedding quando não há nenhum candidato do kind/
     // categoria pedidos (colunas typed — sem tocar em `embedding`).
     const candidateCount = await prisma.memoryEntry.count({
       where: {
+        brandId: opts.brandId,
         kind: opts.kind,
         active: true,
+        pinned: false,
         ...(opts.category
           ? { OR: [{ category: opts.category }, { category: null }] }
           : {}),
@@ -66,13 +74,20 @@ export async function recallMemory(
       ? Prisma.sql`AND ("category" = ${opts.category} OR "category" IS NULL)`
       : Prisma.empty;
 
-    return await prisma.$queryRaw<RecalledMemory[]>`
-      SELECT "id", "content", "category"
-      FROM "MemoryEntry"
-      WHERE "kind" = ${opts.kind}::"MemoryKind" AND "active" = true ${categoryFilter}
+    const rows = await prisma.$queryRaw<RecalledMemory[]>`
+      WITH "own" AS MATERIALIZED (
+        SELECT "id", "content", "category", "embedding"
+        FROM "MemoryEntry"
+        WHERE "brandId" = ${opts.brandId}
+          AND "kind" = ${opts.kind}::"MemoryKind" AND "active" = true AND "pinned" = false
+          AND "embedding" IS NOT NULL ${categoryFilter}
+      )
+      SELECT "id", "content", "category" FROM "own"
       ORDER BY "embedding" <=> ${toVectorLiteral(queryVector)}::vector
       LIMIT ${opts.topK}
     `;
+    await markMemoryUsed(rows.map((r) => r.id));
+    return rows;
   } catch (err) {
     logger.warn(
       { err },
@@ -83,70 +98,44 @@ export async function recallMemory(
 }
 
 /**
- * Sincroniza `config/procedural-memory.ts` no banco (idempotente — upsert por
- * `id` estável). Chamado uma vez por rodada da esteira (custo desprezível:
- * poucas entradas, só recalcula o embedding se o conteúdo mudou).
+ * Regras marcadas como "sempre usar" (DEC-047): entram em toda geração, sem
+ * similaridade nem embedding — funcionam mesmo com o Ollama fora do ar. Regra
+ * com categoria só vale para a categoria dela. Fail-safe como `recallMemory`.
  */
-export async function syncManualMemory(
-  embedder: EmbeddingProvider,
-): Promise<void> {
-  for (const seed of proceduralMemory) {
-    const id = `manual:${seed.id}`;
-    const existing = await prisma.memoryEntry.findUnique({
-      where: { id },
-      select: { content: true },
+export async function recallPinnedMemory(
+  brandId: string,
+  category?: string,
+): Promise<RecalledMemory[]> {
+  try {
+    const rows = await prisma.memoryEntry.findMany({
+      where: {
+        brandId,
+        pinned: true,
+        active: true,
+        OR: [{ category: null }, ...(category ? [{ category }] : [])],
+      },
+      select: { id: true, content: true, category: true },
+      orderBy: { createdAt: "asc" },
+      take: MEMORY_PINNED_MAX,
     });
-    if (existing && existing.content === seed.content) continue; // sem mudança — poupa embed
-
-    const [vector] = await embedder.embed([seed.content]);
-    if (!vector) continue;
-    const category = seed.category ?? null;
-
-    await prisma.$executeRaw`
-      INSERT INTO "MemoryEntry" ("id", "kind", "source", "content", "embedding", "category", "active", "createdAt", "updatedAt")
-      VALUES (${id}, 'PROCEDURAL', 'MANUAL', ${seed.content}, ${toVectorLiteral(vector)}::vector, ${category}, true, now(), now())
-      ON CONFLICT ("id") DO UPDATE SET
-        "content" = EXCLUDED."content",
-        "embedding" = EXCLUDED."embedding",
-        "category" = EXCLUDED."category",
-        "updatedAt" = now()
-    `;
+    await markMemoryUsed(rows.map((r) => r.id));
+    return rows;
+  } catch (err) {
+    logger.warn({ err }, "Leitura das regras fixas falhou (fail-safe)");
+    return [];
   }
 }
 
-/**
- * Sincroniza `config/episodic-seed.ts` no banco (idempotente — upsert por
- * `id` estável, mesmo padrão de `syncManualMemory`). Kind EPISODIC, source
- * MANUAL — distingue da memória episódica aprendida por feedback humano
- * (FEEDBACK_APPROVED, `recordApprovedExample`). Dá aos exemplos-ouro da
- * biblioteca (DEC-024) o mesmo canal de recall por similaridade desde a
- * primeira rodada, antes de existir qualquer rascunho aprovado.
- */
-export async function syncManualEpisodic(
-  embedder: EmbeddingProvider,
-): Promise<void> {
-  for (const seed of episodicSeed) {
-    const id = `manual-episodic:${seed.id}`;
-    const content = `[SITUAÇÃO: ${seed.situation}]\n${seed.example}`;
-    const existing = await prisma.memoryEntry.findUnique({
-      where: { id },
-      select: { content: true },
-    });
-    if (existing && existing.content === content) continue; // sem mudança — poupa embed
-
-    const [vector] = await embedder.embed([content]);
-    if (!vector) continue;
-    const category = seed.category ?? null;
-
+/** Conta o uso (a limpeza automática poupa o que é consultado). Best-effort. */
+async function markMemoryUsed(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  try {
     await prisma.$executeRaw`
-      INSERT INTO "MemoryEntry" ("id", "kind", "source", "content", "embedding", "category", "active", "createdAt", "updatedAt")
-      VALUES (${id}, 'EPISODIC', 'MANUAL', ${content}, ${toVectorLiteral(vector)}::vector, ${category}, true, now(), now())
-      ON CONFLICT ("id") DO UPDATE SET
-        "content" = EXCLUDED."content",
-        "embedding" = EXCLUDED."embedding",
-        "category" = EXCLUDED."category",
-        "updatedAt" = now()
+      UPDATE "MemoryEntry" SET "useCount" = "useCount" + 1, "lastUsedAt" = now()
+      WHERE "id" IN (${Prisma.join(ids)})
     `;
+  } catch (err) {
+    logger.warn({ err }, "Falha ao registrar uso da memória (best-effort)");
   }
 }
 
@@ -187,8 +176,8 @@ export async function recordApprovedExample(
   if (!vector) return;
 
   await prisma.$executeRaw`
-    INSERT INTO "MemoryEntry" ("id", "kind", "source", "content", "embedding", "category", "draftId", "active", "createdAt", "updatedAt")
-    SELECT ${randomUUID()}, 'EPISODIC', 'FEEDBACK_APPROVED', ${content}, ${toVectorLiteral(vector)}::vector, ${category}, ${draftId}, true, now(), now()
+    INSERT INTO "MemoryEntry" ("id", "kind", "source", "content", "embedding", "category", "draftId", "active", "createdAt", "updatedAt", "brandId")
+    SELECT ${randomUUID()}, 'EPISODIC', 'FEEDBACK_APPROVED', ${content}, ${toVectorLiteral(vector)}::vector, ${category}, ${draftId}, true, now(), now(), ${detail.brandId}
     WHERE EXISTS (SELECT 1 FROM "Draft" WHERE "id" = ${draftId} AND "status" IN ('APPROVED', 'PUBLISHED'))
   `;
 }
@@ -245,8 +234,8 @@ export async function recordRejectedLesson(
   if (!vector) return;
 
   await prisma.$executeRaw`
-    INSERT INTO "MemoryEntry" ("id", "kind", "source", "content", "embedding", "category", "draftId", "active", "createdAt", "updatedAt")
-    SELECT ${randomUUID()}, 'PROCEDURAL', 'FEEDBACK_REJECTED', ${content}, ${toVectorLiteral(vector)}::vector, ${category}, ${draftId}, true, now(), now()
+    INSERT INTO "MemoryEntry" ("id", "kind", "source", "content", "embedding", "category", "draftId", "active", "createdAt", "updatedAt", "brandId")
+    SELECT ${randomUUID()}, 'PROCEDURAL', 'FEEDBACK_REJECTED', ${content}, ${toVectorLiteral(vector)}::vector, ${category}, ${draftId}, true, now(), now(), ${detail.brandId}
     WHERE EXISTS (SELECT 1 FROM "Draft" WHERE "id" = ${draftId} AND "status" = 'REJECTED')
   `;
 }
@@ -289,6 +278,12 @@ export interface MemoryListItem {
   category: string | null;
   active: boolean;
   draftId: string | null;
+  pinned: boolean;
+  editedAt: Date | null;
+  lastUsedAt: Date | null;
+  useCount: number;
+  /** Já tem vetor (entra na busca por semelhança). */
+  indexed: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -307,9 +302,13 @@ export interface MemoryListFilter {
  * `embedding` (vector — pesada e inútil para a tela). Mais recentes primeiro.
  */
 export async function listMemoryEntries(
+  brandId: string,
   filter: MemoryListFilter = {},
 ): Promise<MemoryListItem[]> {
-  const conds: Prisma.Sql[] = [Prisma.sql`TRUE`];
+  const conds: Prisma.Sql[] = [
+    Prisma.sql`"brandId" = ${brandId}`,
+    Prisma.sql`"deletedAt" IS NULL`,
+  ];
   if (filter.source) conds.push(Prisma.sql`"source"::text = ${filter.source}`);
   if (filter.feedbackOnly)
     conds.push(
@@ -320,26 +319,11 @@ export async function listMemoryEntries(
   if (filter.since) conds.push(Prisma.sql`"createdAt" >= ${filter.since}`);
   const limit = Math.min(Math.max(filter.limit ?? 200, 1), 500);
   return prisma.$queryRaw<MemoryListItem[]>`
-    SELECT "id", "kind"::text AS "kind", "source"::text AS "source", "content", "category", "active", "draftId", "createdAt", "updatedAt"
+    SELECT "id", "kind"::text AS "kind", "source"::text AS "source", "content", "category", "active", "draftId",
+      "pinned", "editedAt", "lastUsedAt", "useCount", ("embedding" IS NOT NULL) AS "indexed", "createdAt", "updatedAt"
     FROM "MemoryEntry"
     WHERE ${Prisma.join(conds, " AND ")}
     ORDER BY "createdAt" DESC
     LIMIT ${limit}
   `;
-}
-
-/**
- * Liga/desliga uma entrada de memória (UI-24). Nunca DELETE (DEC-020). O sync
- * da memória manual NÃO reativa o que a UI desligou (DEC-025 item 4): o
- * `ON CONFLICT ... DO UPDATE` de `syncManual*` não toca em `active`.
- * Devolve `false` se o id não existe.
- */
-export async function setMemoryEntryActive(
-  id: string,
-  active: boolean,
-): Promise<boolean> {
-  const n = await prisma.$executeRaw`
-    UPDATE "MemoryEntry" SET "active" = ${active}, "updatedAt" = now() WHERE "id" = ${id}
-  `;
-  return n > 0;
 }

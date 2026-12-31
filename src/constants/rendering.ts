@@ -33,6 +33,8 @@ export const IMAGE_ACCEPT_HEADER = "image/jpeg,image/png,image/gif;q=0.9";
 
 // ─── Camada de qualidade da imagem da capa (DEC-034) ───────────────────────
 /** Resolução mínima: abaixo disso a foto fica borrada esticada a 1080px. */
+/** Foto enviada pelo dono (DEC-047) — é reduzida e regravada no servidor. */
+export const UPLOAD_MAX_BYTES = 15 * 1024 * 1024;
 export const IMAGE_MIN_WIDTH = 600;
 export const IMAGE_MIN_HEIGHT = 315;
 /** Proporção (largura/altura) aceitável — fora disso o recorte perde o assunto. */

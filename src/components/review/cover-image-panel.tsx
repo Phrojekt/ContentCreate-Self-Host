@@ -6,20 +6,17 @@ import { BusyLabel } from "@/components/ui/busy-label";
 import { callApi } from "@/components/ui/client-api";
 import { Dialog } from "@/components/ui/dialog";
 import { NewImageRequest } from "@/components/ui/new-image-request";
-import { IMAGE_ORIGIN_LABEL, type CoverImageInfo } from "@/lib/cover-image";
+import {
+  IMAGE_ORIGIN_LABEL,
+  isThirdPartyCover,
+  type CoverImageInfo,
+} from "@/lib/cover-image";
 import type { PostImageChoice } from "@/types";
 
 type Option = PostImageChoice & { current: boolean };
 interface OptionsResponse {
   current: string | null;
   options: Option[];
-}
-
-/** Capa que não é imagem própria (foto do portal/feed): de terceiros. */
-function isThirdParty(info: CoverImageInfo): boolean {
-  return (
-    info.url !== null && info.origin !== "stock" && info.origin !== "generated"
-  );
 }
 
 const FORMAT_LABEL = { jpeg: "JPEG", png: "PNG", gif: "GIF" } as const;
@@ -180,7 +177,7 @@ export function CoverImagePanel({
                 Juiz visual: {info.judgeReason}
               </span>
             )}
-            {isThirdParty(info) && (
+            {isThirdPartyCover(info) && (
               <span role="alert" className="font-medium text-discard">
                 Foto de terceiros (do portal da notícia) — troque por uma imagem
                 própria antes de aprovar.
@@ -201,11 +198,13 @@ export function CoverImagePanel({
       {editable && (
         <details
           className="group rounded-xl border border-line-soft px-3 py-2"
-          open={isThirdParty(info) || undefined}
+          open={isThirdPartyCover(info) || undefined}
         >
-          <summary className="flex min-h-8 cursor-pointer items-center text-[13px] font-medium text-ink">
+          <summary className="cursor-pointer py-1.5 text-[13px] font-medium text-ink">
             Pedir imagem nova para a capa
-            <span className="ml-1 font-normal text-muted">— banco ou IA</span>
+            <span className="ml-1 font-normal text-muted">
+              — banco, IA ou sua foto
+            </span>
           </summary>
           <div className="pt-2">
             <NewImageRequest
@@ -300,7 +299,7 @@ export function CoverImagePanel({
         open={open}
         onClose={() => (busy ? undefined : setOpen(false))}
         title="Trocar a imagem da capa"
-        description="Imagens próprias deste rascunho: fotos de banco com licença de uso e ilustrações geradas. Fotos do portal da notícia não são oferecidas, por direito de imagem."
+        description="Imagens próprias deste rascunho: fotos de banco com licença de uso, ilustrações geradas e as que você enviou. Fotos do portal da notícia não são oferecidas, por direito de imagem."
         maxWidth={680}
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -330,14 +329,14 @@ export function CoverImagePanel({
         <div className="flex flex-col gap-4">
           {loading && (
             <p className="m-0 text-sm text-muted" role="status">
-              Lendo a matéria e conferindo as fotos…
+              Carregando as imagens do rascunho…
             </p>
           )}
           {data && data.options.length === 0 && (
             <p className="m-0 text-sm text-muted">
               Este rascunho não tem outra imagem própria. Feche e use “Buscar no
-              banco” ou “Gerar com IA” para trazer mais opções, ou fique sem
-              foto.
+              banco”, “Gerar com IA” ou “Enviar foto” para trazer mais opções,
+              ou fique sem foto.
             </p>
           )}
           {data && data.options.length > 0 && (

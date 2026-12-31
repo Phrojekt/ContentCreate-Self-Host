@@ -66,6 +66,8 @@ export interface OrchestrateDeps {
   /** Persistência da rodada (UI-20). Ausente → só log/notificação. */
   runLog?: RunLog;
   notifier: Notifier;
+  /** Marca da rodada, para o aviso dizer de quem é (DEC-048). */
+  brandName?: string;
   /** Relógio injetável (testes). */
   now?: () => Date;
   /** Trava de concorrência. Ausente → sem serialização (ex.: testes simples). */
@@ -86,13 +88,17 @@ export function shouldNotify(outcome: OrchestrationOutcome): boolean {
 }
 
 /** Monta a mensagem de notificação a partir do resultado (função pura). */
-export function formatRunReport(outcome: OrchestrationOutcome): NotifyMessage {
+export function formatRunReport(
+  outcome: OrchestrationOutcome,
+  brandName?: string,
+): NotifyMessage {
+  const suffix = brandName ? ` — ${brandName}` : "";
   const seconds = (outcome.durationMs / 1000).toFixed(1);
 
   if (!outcome.ok) {
     return {
       level: "error",
-      title: "❌ Esteira falhou",
+      title: `❌ Esteira falhou${suffix}`,
       body: `Erro: ${outcome.error ?? "desconhecido"}\nDuração: ${seconds}s`,
     };
   }
@@ -115,7 +121,7 @@ export function formatRunReport(outcome: OrchestrationOutcome): NotifyMessage {
 
   return {
     level: r && r.errors.length > 0 ? "error" : "info",
-    title: "✅ Esteira concluída",
+    title: `✅ Esteira concluída${suffix}`,
     body: lines.join("\n"),
   };
 }
@@ -215,7 +221,7 @@ export async function runOrchestratedPipeline(
 
   if (shouldNotify(outcome)) {
     try {
-      await deps.notifier.notify(formatRunReport(outcome));
+      await deps.notifier.notify(formatRunReport(outcome, deps.brandName));
     } catch (notifyErr) {
       logger.error({ err: notifyErr }, "Falha ao notificar a rodada");
     }

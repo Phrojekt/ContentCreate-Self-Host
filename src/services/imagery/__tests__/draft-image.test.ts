@@ -37,6 +37,7 @@ function meta(extra: Record<string, unknown> = {}): string {
 }
 
 const ctx = (over: Partial<DraftImageContext> = {}): DraftImageContext => ({
+  brandId: "default",
   status: "PENDING",
   newsItemId: "n1",
   url: "https://portal.com/materia",

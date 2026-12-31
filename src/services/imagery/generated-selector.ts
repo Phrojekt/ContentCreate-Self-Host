@@ -9,7 +9,7 @@ import type { ImageSelection, NewsItem, PostImageChoice } from "@/types";
 import type { ConceptWriter } from "./concept-writer";
 import type { ImageGenerator } from "./comfyui-generator";
 import type { ImageInspector } from "./ollama-vision-judge";
-import { fallbackConcept } from "./image-prompt";
+import { DEFAULT_CONCEPT } from "./image-prompt";
 import { generatedUrl, saveGenerated } from "./generated-store";
 import { composeImagePrompt } from "./image-prompt";
 import { webpToJpeg } from "./image-transcode";
@@ -22,6 +22,8 @@ export const SUPPORT_SIZE = { width: 1216, height: 832 } as const;
 export interface GeneratedSelectorDeps {
   generator: ImageGenerator;
   concepts: ConceptWriter;
+  /** Conceito de reserva da marca (DEC-048). */
+  reserveConcept?: string;
   /** Quantas imagens de apoio gerar além da capa (0–GALLERY_MAX). */
   supportCount: number;
   /** Confere a imagem pronta (texto, bandeira, logo, gente). Ausente → sem conferência. */
@@ -49,12 +51,11 @@ async function makeOne(
   role: "cover" | "support",
   index: number,
   alt: string,
-  item: NewsItem,
 ): Promise<PostImageChoice | null> {
   const size = role === "cover" ? COVER_SIZE : SUPPORT_SIZE;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const prompt = composeImagePrompt(
-      attempt === 0 ? concept : fallbackConcept(item),
+      attempt === 0 ? concept : (deps.reserveConcept ?? DEFAULT_CONCEPT),
       role,
       index,
     );
@@ -93,7 +94,7 @@ export async function selectGeneratedImage(
   const support = Math.max(0, Math.min(deps.supportCount, GALLERY_MAX));
   const concepts = await deps.concepts(item, 1 + support);
   const first = concepts[0] ?? "";
-  const cover = await makeOne(deps, first, "cover", 0, item.title, item);
+  const cover = await makeOne(deps, first, "cover", 0, item.title);
   if (!cover) {
     logger.warn(
       { title: item.title },
@@ -120,7 +121,6 @@ export async function selectGeneratedImage(
       "support",
       i,
       item.title,
-      item,
     );
     if (g) gallery.push(g);
   }

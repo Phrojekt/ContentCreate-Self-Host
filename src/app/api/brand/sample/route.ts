@@ -10,6 +10,7 @@ import {
   buildRendererFromSettings,
   resolveFormat,
 } from "@/services/publishing";
+import { requestBrandId } from "@/services/brands/current-brand";
 import { getEffectiveSettings } from "@/services/settings/settings-store";
 
 const querySchema = z.object({
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
     const { variant, style, slide, tones } = querySchema.parse(
       Object.fromEntries(new URL(request.url).searchParams),
     );
-    const settings = await getEffectiveSettings();
+    const settings = await getEffectiveSettings(await requestBrandId(request));
     const data = sampleCarousel(
       variant,
       style ?? settings.design.style,
@@ -68,7 +69,7 @@ export async function GET(request: Request) {
             },
           }),
         )
-      : await buildRendererFromSettings();
+      : buildRendererFromSettings(settings);
     const image = await renderer.render(data, {
       format: resolveFormat(),
     });

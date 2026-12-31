@@ -37,7 +37,11 @@ import {
   type DraftDetail,
 } from "@/services/storage/draft-store";
 import { DEFAULT_TEMPLATE_STYLE, GALLERY_MAX } from "@/constants/rendering";
-import { galleryOf } from "@/lib/cover-image";
+import {
+  coverImageInfo,
+  galleryOf,
+  isThirdPartyCover,
+} from "@/lib/cover-image";
 import { assignSupportImages } from "@/services/imagery/support-images";
 import type {
   PostData,
@@ -56,6 +60,11 @@ export interface PublishDeps {
   format?: PostFormat;
   /** Recall/gravação de memória de alinhamento (DEC-020). Ausente → sem aprendizado por feedback. */
   embedder?: EmbeddingProvider;
+  /**
+   * Recusa aprovar com capa de terceiros (DEC-047). Desligado só quando o dono
+   * escolheu usar fotos dos portais (`IMAGE_SOURCE=news`).
+   */
+  requireOwnCover?: boolean;
   /** Categorias configuradas na Identidade (DEC-028). Default: de fábrica. */
   categories?: CategoriesConfig;
   /** Estilo padrão e @ da Marca (DEC-030). Default: terminal, sem @. */
@@ -213,6 +222,16 @@ export async function approveAndExportDraft(
 ): Promise<PublishResult> {
   const detail = await loadOrThrow(id);
   const status = nextStatus(detail.draft.status, "approve"); // valida transição
+  if (
+    deps.requireOwnCover &&
+    isThirdPartyCover(coverImageInfo(detail.imageUrl, detail.imageMeta ?? null))
+  ) {
+    throw new AppError(
+      "A capa usa uma foto do portal da notícia. Na aba Imagens, troque por uma imagem própria ou fique sem foto antes de aprovar.",
+      409,
+      "THIRD_PARTY_COVER",
+    );
+  }
 
   const pkg = await buildPackage(detail, deps);
 
@@ -401,16 +420,18 @@ export async function markDraftPublished(id: string): Promise<void> {
 }
 
 /**
- * Expurgo automático (UI-30): exclui de vez os descartados com mais de
+ * Expurgo automático (UI-30): exclui de vez os descartados da marca com mais de
  * `retentionDays` dias, pela mesma rotina de "Excluir de vez" (lição na
  * Memória sobrevive; notícia não volta). Chamado ao fim de cada rodada.
  */
 export async function purgeExpiredRejected(
+  brandId: string,
   now: Date,
   retentionDays: number,
   deps: DeleteDeps = {},
 ): Promise<number> {
   const ids = await listRejectedDecidedBefore(
+    brandId,
     retentionCutoff(now, retentionDays),
   );
   if (ids.length === 0) return 0;

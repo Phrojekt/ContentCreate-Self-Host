@@ -103,6 +103,7 @@ describe("assistSlide (serviço — não grava nada)", () => {
     status: DraftDetail["draft"]["status"] = "PENDING",
   ): DraftDetail {
     return {
+      brandId: "default",
       draft: {
         id: "d1",
         status,

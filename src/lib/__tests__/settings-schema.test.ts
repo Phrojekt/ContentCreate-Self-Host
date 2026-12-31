@@ -45,6 +45,9 @@ describe("settings (DEC-027)", () => {
       colors: { background: "vermelho" },
     });
     expect(s.profile).toEqual({
+      // Registro salvo antes da DEC-047: público e tom vêm da fábrica.
+      audience: defaultSettings().profile.audience,
+      tone: defaultSettings().profile.tone,
       brandName: "Fin",
       handle: "@fin.br",
       network: "linkedin",
@@ -114,6 +117,8 @@ describe("settings (DEC-027)", () => {
       ],
     });
     expect(brandProfileOf(s)).toEqual({
+      audience: s.profile.audience,
+      tone: s.profile.tone,
       brandName: "Fin",
       handle: "@fin",
       networkLabel: "TikTok",

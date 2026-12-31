@@ -7,12 +7,15 @@ import {
 import { rejectionLabel } from "@/constants/rejection";
 import { formatDateTime } from "@/lib/format";
 import { daysUntilPurge } from "@/lib/retention";
+import { currentBrandId } from "@/services/brands/current-brand";
 import { listReviewQueue } from "@/services/storage/draft-store";
 
 export const dynamic = "force-dynamic";
 
 export default async function DescartadosPage() {
-  const drafts = await listReviewQueue({ statuses: ["REJECTED"] });
+  const drafts = await listReviewQueue(await currentBrandId(), {
+    statuses: ["REJECTED"],
+  });
   const days = projectConfig.retention.rejectedDays;
   const now = new Date();
 

@@ -159,6 +159,35 @@ export const projectConfig = {
     topK: 4,
   },
 
+  // Para quem e com que voz o assistente escreve (DEC-047). Padrão de fábrica:
+  // a tela Identidade edita os dois.
+  writing: {
+    audience:
+      "quem PRECISA DECIDIR — um gestor, PM ou empreendedor que vai usar este post para decidir adotar, esperar, investir ou ignorar",
+    tone: "sóbria: informa, não vende",
+  },
+
+  // Reservas de imagem do nicho, usadas quando o LLM local está fora do ar e o
+  // assunto da notícia não casa com nenhum tema conhecido (em inglês).
+  imagery: {
+    fallbackQueries: [
+      "programmer working computer",
+      "technology office laptop",
+      "server room",
+    ],
+    fallbackConcept:
+      "abstract visual metaphor for artificial intelligence and data, glowing network nodes and flowing lines",
+    // Ponto de partida das marcas criadas na interface (DEC-048), que não são
+    // deste nicho: imagens que servem a qualquer assunto.
+    neutralQueries: [
+      "person reading news phone",
+      "newspaper on table",
+      "people walking city street",
+    ],
+    neutralConcept:
+      "abstract visual metaphor for news and ideas, layered shapes and flowing lines",
+  },
+
   // Retenção (UI v2 — DEC-025 item 1): rascunhos descartados são excluídos de
   // vez após N dias (expurgo ao fim de cada rodada — UI-30). A lição gravada
   // na Memória sobrevive à exclusão.

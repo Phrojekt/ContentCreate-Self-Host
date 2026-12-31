@@ -1,4 +1,8 @@
-import { instagramAccounts, newsApiQueries, rssFeeds } from "@config/sources";
+import {
+  instagramAccounts,
+  newsApiQueries as configQueries,
+  rssFeeds,
+} from "@config/sources";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { InstagramSource } from "@/services/collection/instagram-source";
@@ -6,6 +10,7 @@ import { NewsApiSource } from "@/services/collection/news-api-source";
 import { RssSource } from "@/services/collection/rss-source";
 import type {
   InstagramAccountConfig,
+  NewsApiQueryConfig,
   NewsItem,
   NewsSource,
   RssFeedConfig,
@@ -40,6 +45,8 @@ export interface CollectHooks {
   feeds?: RssFeedConfig[];
   /** Contas do Instagram (DEC-035). Default: config/sources.ts. */
   instagram?: InstagramAccountConfig[];
+  /** Buscas em API de notícias (DEC-048). Default: config/sources.ts. */
+  newsApiQueries?: NewsApiQueryConfig[];
 }
 
 export function buildConfiguredSources(hooks: CollectHooks = {}): NewsSource[] {
@@ -60,6 +67,7 @@ export function buildConfiguredSources(hooks: CollectHooks = {}): NewsSource[] {
     );
   }
 
+  const newsApiQueries = hooks.newsApiQueries ?? configQueries;
   if (newsApiQueries.length > 0) {
     if (!env.NEWS_API_KEY) {
       logger.warn(

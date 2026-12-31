@@ -77,11 +77,12 @@ function toRecord(r: DbRun): PipelineRunRecord {
 
 /** Abre o registro da rodada (status RUNNING). */
 export async function startRun(
+  brandId: string,
   trigger: RunTrigger,
   startedAt: Date,
 ): Promise<string> {
   const run = await prisma.pipelineRun.create({
-    data: { trigger, startedAt },
+    data: { brandId, trigger, startedAt },
     select: { id: true },
   });
   return run.id;
@@ -121,8 +122,12 @@ export async function finishRun(
   });
 }
 
-export async function listRecentRuns(limit = 20): Promise<PipelineRunRecord[]> {
+export async function listRecentRuns(
+  brandId: string,
+  limit = 20,
+): Promise<PipelineRunRecord[]> {
   const rows = await prisma.pipelineRun.findMany({
+    where: { brandId },
     orderBy: { startedAt: "desc" },
     take: limit,
   });
@@ -130,9 +135,11 @@ export async function listRecentRuns(limit = 20): Promise<PipelineRunRecord[]> {
 }
 
 /** Última rodada que de fato rodou (ignora SKIPPED). */
-export async function getLastRun(): Promise<PipelineRunRecord | null> {
+export async function getLastRun(
+  brandId: string,
+): Promise<PipelineRunRecord | null> {
   const row = await prisma.pipelineRun.findFirst({
-    where: { status: { not: "SKIPPED" } },
+    where: { brandId, status: { not: "SKIPPED" } },
     orderBy: { startedAt: "desc" },
   });
   return row ? toRecord(row) : null;

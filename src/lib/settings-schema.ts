@@ -6,6 +6,7 @@ import { keywords as defaultKeywords } from "@config/keywords";
 import { projectConfig } from "@config/project.config";
 import {
   instagramAccounts as defaultInstagram,
+  newsApiQueries as defaultNewsQueries,
   rssFeeds as defaultFeeds,
 } from "@config/sources";
 import { z } from "zod";
@@ -101,6 +102,24 @@ export const instagramAccountSchema = z.object({
 });
 export type InstagramAccountSetting = z.infer<typeof instagramAccountSchema>;
 
+/** Busca em API de notícias (precisa de NEWS_API_KEY no servidor). */
+export const newsApiQuerySchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .regex(/^[a-z0-9-]+$/, "id só com letras minúsculas, números e hífen"),
+  query: z.string().trim().min(2, "escreva o que buscar").max(300),
+  language: z
+    .string()
+    .trim()
+    .regex(/^[a-z]{2}$/, "idioma com duas letras (ex.: pt)"),
+  provider: z.enum(["newsapi", "gnews", "newsdata"]),
+  enabled: z.boolean().default(true),
+});
+export type NewsApiQuerySetting = z.infer<typeof newsApiQuerySchema>;
+
 export const settingsSchema = z.object({
   profile: z.object({
     brandName: z
@@ -121,6 +140,20 @@ export const settingsSchema = z.object({
     ),
     /** Tema/nicho em poucas palavras — entra no prompt (ex.: "IA e Dados"). */
     niche: z.string().trim().min(2, "descreva o tema").max(60),
+    /** Para quem o assistente escreve (DEC-047). `.default` = registros antigos. */
+    audience: z
+      .string()
+      .trim()
+      .min(3, "descreva o público")
+      .max(300)
+      .default(projectConfig.writing.audience),
+    /** Voz do texto (ex.: "sóbria: informa, não vende"). */
+    tone: z
+      .string()
+      .trim()
+      .min(3, "descreva o tom")
+      .max(200)
+      .default(projectConfig.writing.tone),
   }),
   colors: z.object({
     background: hex,
@@ -191,6 +224,27 @@ export const settingsSchema = z.object({
       (a) => new Set(a.map((x) => x.handle)).size === a.length,
       "a mesma conta duas vezes",
     ),
+  newsApiQueries: z
+    .array(newsApiQuerySchema)
+    .max(20, "no máximo 20 buscas")
+    .refine(
+      (q) => new Set(q.map((x) => x.id)).size === q.length,
+      "duas buscas com o mesmo id",
+    ),
+  /** Imagens de reserva, quando nada casa com o assunto da notícia (inglês). */
+  imagery: z.object({
+    fallbackQueries: z
+      .array(z.string().trim().min(3).max(60))
+      .min(1, "informe ao menos uma busca")
+      .max(10, "no máximo 10 buscas"),
+    fallbackConcept: z.string().trim().min(10, "descreva a cena").max(260),
+  }),
+  /** Limpeza automática do que foi aprendido por feedback (DEC-047). */
+  memory: z.object({
+    autoCleanup: z.boolean(),
+    maxIdleDays: z.number().int().min(30, "mínimo de 30 dias").max(3650),
+    maxLearned: z.number().int().min(10, "mínimo de 10 entradas").max(1000),
+  }),
 });
 
 export type AppSettingsData = z.infer<typeof settingsSchema>;
@@ -208,6 +262,8 @@ export function defaultSettings(): AppSettingsData {
       handle: projectConfig.social.instagramHandle,
       network: "instagram",
       niche: projectConfig.theme.name,
+      audience: projectConfig.writing.audience,
+      tone: projectConfig.writing.tone,
     },
     colors: {
       background: c.background,
@@ -227,15 +283,24 @@ export function defaultSettings(): AppSettingsData {
     design: { style: DEFAULT_TEMPLATE_STYLE },
     feeds: defaultFeeds.map((f) => ({ ...f, enabled: true })),
     instagramAccounts: defaultInstagram.map((a) => ({ ...a, enabled: true })),
+    newsApiQueries: defaultNewsQueries.map((q) => ({ ...q, enabled: true })),
+    imagery: {
+      fallbackQueries: [...projectConfig.imagery.fallbackQueries],
+      fallbackConcept: projectConfig.imagery.fallbackConcept,
+    },
+    memory: { autoCleanup: true, maxIdleDays: 180, maxLearned: 200 },
   };
 }
 
 /**
  * Lê o JSON salvo sobre o padrão, seção por seção: uma seção inválida (ex.:
- * schema antigo) cai no padrão sem derrubar as outras. Puro.
+ * schema antigo) cai no padrão sem derrubar as outras. Puro. `base` é o padrão
+ * da marca (DEC-048); sem ele, o de `config/`.
  */
-export function resolveSettings(raw: unknown): AppSettingsData {
-  const base = defaultSettings();
+export function resolveSettings(
+  raw: unknown,
+  base: AppSettingsData = defaultSettings(),
+): AppSettingsData {
   if (!raw || typeof raw !== "object") return base;
   const obj = raw as Record<string, unknown>;
   const out: AppSettingsData = { ...base };
@@ -271,6 +336,9 @@ export function resolveSettings(raw: unknown): AppSettingsData {
     "design",
     "feeds",
     "instagramAccounts",
+    "newsApiQueries",
+    "imagery",
+    "memory",
   ] as const) {
     if (!(key in obj)) continue;
     const parsed = settingsSchema.shape[key].safeParse(obj[key]);
@@ -316,6 +384,9 @@ export interface BrandProfile {
   handle: string;
   networkLabel: string;
   niche: string;
+  /** Ausentes → padrão de config/. */
+  audience?: string;
+  tone?: string;
 }
 
 export function brandProfileOf(s: AppSettingsData): BrandProfile {
@@ -324,6 +395,8 @@ export function brandProfileOf(s: AppSettingsData): BrandProfile {
     handle: s.profile.handle,
     networkLabel: SOCIAL_NETWORKS[s.profile.network],
     niche: s.profile.niche,
+    audience: s.profile.audience,
+    tone: s.profile.tone,
   };
 }
 
@@ -332,6 +405,18 @@ export function activeFeeds(s: AppSettingsData) {
   return s.feeds
     .filter((f) => f.enabled)
     .map(({ id, url, sourceName }) => ({ id, url, sourceName }));
+}
+
+/** Buscas em API de notícias ativas, no formato da coleta. */
+export function activeNewsApiQueries(s: AppSettingsData) {
+  return s.newsApiQueries
+    .filter((q) => q.enabled)
+    .map(({ id, query, language, provider }) => ({
+      id,
+      query,
+      language,
+      provider,
+    }));
 }
 
 /** Contas do Instagram ativas, no formato da coleta. */

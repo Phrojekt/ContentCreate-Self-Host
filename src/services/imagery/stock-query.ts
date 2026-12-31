@@ -3,6 +3,7 @@
 // wafer closeup"), sem marcas nem nomes — banco de imagem devolve logo e
 // produto quando a busca leva marca. Fail-safe: erro → buscas genéricas do nicho.
 
+import { projectConfig } from "@config/project.config";
 import { logger } from "@/lib/logger";
 import type { NewsItem } from "@/types";
 
@@ -12,7 +13,7 @@ export type StockQueryWriter = (
 ) => Promise<string[]>;
 
 export function buildStockQueryPrompt(item: NewsItem, count: number): string {
-  return `You pick photos from a free stock photo bank (like Pexels) to illustrate a technology news story in a sober, journalistic way, as a newspaper would.
+  return `You pick photos from a free stock photo bank (like Pexels) to illustrate a news story in a sober, journalistic way, as a newspaper would.
 Write ${count} different search queries, one per line, no numbering, no quotes.
 
 HOW TO THINK: what PHYSICAL object, place or activity is at the center of this story? Search for that.
@@ -77,45 +78,66 @@ export function parseStockQueries(
   return out;
 }
 
+/**
+ * Casa só a partir do início de uma palavra: "cargo" não é "car". `whole` são
+ * palavras curtas, que valem inteiras (com plural): "app", "lei", "carro".
+ */
+function topic(whole: string, stems = ""): RegExp {
+  const exact = `(?:${whole})s?(?!\\p{L})`;
+  return new RegExp(`(?<!\\p{L})(?:${exact}${stems ? `|${stems}` : ""})`, "iu");
+}
+
 /** Buscas de reserva por palavra-chave do título (PT/EN). */
 const FALLBACK_TOPICS: readonly [RegExp, string][] = [
-  [/chip|semicondut|semiconductor|gpu|processador/i, "computer chip closeup"],
-  [/data ?center|datacenter|servidor|server|nuvem|cloud/i, "server room"],
-  [/celular|smartphone|app|aplicativo/i, "person using smartphone"],
-  [/robô|robot|robótica|robotics/i, "industrial robot arm"],
-  [/carro|car|veículo|vehicle|autônomo/i, "car dashboard technology"],
-  [/saúde|health|médic|hospital/i, "doctor using tablet"],
-  [/educa|escola|school|universidade|student/i, "students using laptops"],
   [
-    /segurança|security|hacker|ataque|cyber/i,
+    topic("chip|gpu", "semicondut|semiconductor|processador"),
+    "computer chip closeup",
+  ],
+  [topic("data ?center|server|servidor|servidores|nuvem|cloud"), "server room"],
+  [
+    topic("app|celular|celulares|smartphone", "aplicativo"),
+    "person using smartphone",
+  ],
+  [topic("robot|robotics", "robô|robótic"), "industrial robot arm"],
+  [topic("carro|car|veículo|vehicle"), "car dashboard technology"],
+  [topic("health|hospital|hospitais", "saúde|médic"), "doctor using tablet"],
+  [
+    topic("school|student", "educa|escola|universidade"),
+    "students using laptops",
+  ],
+  [
+    topic("security|hacker|ataque|segurança", "cyber|ciber"),
     "cybersecurity monitoring screens",
   ],
-  [/regula|lei|governo|government|law|senado|congress/i, "government building"],
   [
-    /empresa|company|mercado|market|invest|ações|stock/i,
+    topic("lei|law|government|senado|congress|congresso", "regula|governo"),
+    "government building",
+  ],
+  [
+    topic("company|companies|market|stock|ações", "empresa|mercado|invest"),
     "business meeting office",
   ],
-  [/dados|data|analytics|banco de dados/i, "data analyst monitors"],
-  [/game|jogo|gaming/i, "gamer playing video game"],
+  [topic("dado|data|analytics"), "data analyst monitors"],
+  [topic("game|jogo|gaming"), "gamer playing video game"],
 ];
-const GENERIC_QUERIES = [
-  "programmer working computer",
-  "technology office laptop",
-  "server room",
-];
-
-export function fallbackQueries(item: NewsItem, count: number): string[] {
+export function fallbackQueries(
+  item: NewsItem,
+  count: number,
+  /** Buscas de reserva da marca (DEC-048). */
+  reserve: readonly string[] = projectConfig.imagery.fallbackQueries,
+): string[] {
   const text = `${item.title} ${item.summary}`;
   const out: string[] = [];
   for (const [re, q] of FALLBACK_TOPICS) {
     if (re.test(text) && !out.includes(q)) out.push(q);
   }
-  for (const q of GENERIC_QUERIES) if (!out.includes(q)) out.push(q);
+  for (const q of reserve) if (!out.includes(q)) out.push(q);
   return out.slice(0, Math.max(count, 2));
 }
 
 export function ollamaStockQueryWriter(options: {
   model: string;
+  reserve?: readonly string[];
   baseUrl?: string;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
@@ -149,13 +171,13 @@ export function ollamaStockQueryWriter(options: {
       );
       if (queries.length === 0) throw new Error("nenhuma busca utilizável");
       // Reserva no fim: se as buscas do LLM não acharem nada, o genérico acha.
-      return [...queries, ...fallbackQueries(item, 1)];
+      return [...queries, ...fallbackQueries(item, 1, options.reserve)];
     } catch (err) {
       logger.debug(
         { err: err instanceof Error ? err.message : String(err) },
         "Busca de imagem: LLM indisponível — usando buscas genéricas",
       );
-      return fallbackQueries(item, count + 1);
+      return fallbackQueries(item, count + 1, options.reserve);
     } finally {
       clearTimeout(timer);
     }

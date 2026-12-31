@@ -3,12 +3,15 @@
 //
 //   npx tsx scripts/regen-leads.ts           # só mostra quais seriam regerados
 //   npx tsx scripts/regen-leads.ts --apply   # regera e grava
+//   ... --marca <id>                            # outra marca (padrão: a de fábrica)
 //
 // Só troca o texto/legenda/hashtags/nota: estilo, imagem e status ficam como
 // estão. Rascunhos editados por uma pessoa e aprovados nunca são tocados. A
 // nova geração só substitui a antiga se tiver MENOS leads ruins.
 
 import "dotenv/config";
+
+import { brandFromArgsOrDefault } from "./brand-arg";
 
 async function main() {
   const apply = process.argv.includes("--apply");
@@ -29,11 +32,17 @@ async function main() {
   const { brandProfileOf } = await import("../src/lib/settings-schema.js");
   const { projectConfig } = await import("../config/project.config.js");
 
-  const settings = await getEffectiveSettings();
+  const brandId = await brandFromArgsOrDefault();
+  const settings = await getEffectiveSettings(brandId);
   const embedder = projectConfig.memory.enabled
     ? buildEmbeddingProvider()
     : undefined;
-  const llm = buildLlm(embedder, brandProfileOf(settings), settings.categories);
+  const llm = buildLlm(
+    brandId,
+    embedder,
+    brandProfileOf(settings),
+    settings.categories,
+  );
   const extractor = buildArticleExtractor();
 
   const summary = await regenerateLongLeadDrafts({
@@ -44,7 +53,7 @@ async function main() {
     emit: (line) => console.log(line),
     targets: async () => {
       const rows = await prisma.draft.findMany({
-        where: { status: "PENDING" },
+        where: { brandId, status: "PENDING" },
         include: { newsItem: true },
         orderBy: { createdAt: "desc" },
       });

@@ -6,7 +6,7 @@ import { logger } from "@/lib/logger";
 import type { NewsItem } from "@/types";
 import {
   buildConceptPrompt,
-  fallbackConcept,
+  DEFAULT_CONCEPT,
   parseConcepts,
 } from "./image-prompt";
 
@@ -17,6 +17,8 @@ export type ConceptWriter = (
 
 export function ollamaConceptWriter(options: {
   model: string;
+  /** Conceito de reserva da marca (DEC-048). */
+  reserve?: string;
   baseUrl?: string;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
@@ -51,7 +53,7 @@ export function ollamaConceptWriter(options: {
         { err: err instanceof Error ? err.message : String(err) },
         "Conceito visual: LLM indisponível — usando o genérico",
       );
-      return [fallbackConcept(item)];
+      return [options.reserve ?? DEFAULT_CONCEPT];
     } finally {
       clearTimeout(timer);
     }

@@ -9,6 +9,7 @@ import type { Draft, DraftStatus, SlideContent } from "@/types/draft";
 import type { TemplateStyle } from "@/types/post";
 
 export interface SaveDraftInput {
+  brandId: string;
   newsItemId: string;
   output: LlmOutput;
   /** Rodada que gerou o rascunho (UI-20). */
@@ -73,6 +74,7 @@ function toDraft(record: DbDraft): Draft {
 export async function saveDraft(input: SaveDraftInput): Promise<void> {
   await prisma.draft.create({
     data: {
+      brandId: input.brandId,
       newsItemId: input.newsItemId,
       shortTitle: input.output.shortTitle,
       caption: input.output.caption,
@@ -125,10 +127,10 @@ export async function replaceDraftOutput(
   return res.count > 0;
 }
 
-/** Lista todos os rascunhos pendentes de revisão, do mais recente ao mais antigo. */
-export async function listPendingDrafts(): Promise<Draft[]> {
+/** Rascunhos da marca pendentes de revisão, do mais recente ao mais antigo. */
+export async function listPendingDrafts(brandId: string): Promise<Draft[]> {
   const records = await prisma.draft.findMany({
-    where: { status: "PENDING" },
+    where: { brandId, status: "PENDING" },
     orderBy: { createdAt: "desc" },
   });
   return records.map(toDraft);
@@ -189,11 +191,12 @@ export interface ReviewQueueFilter {
 
 /** Fila de revisão: rascunhos por status, do mais recente ao mais antigo. */
 export async function listReviewQueue(
+  brandId: string,
   filter: ReviewQueueFilter = {},
 ): Promise<ReviewDraft[]> {
   const statuses = filter.statuses ?? ["PENDING", "APPROVED"];
   const records = await prisma.draft.findMany({
-    where: { status: { in: statuses } },
+    where: { brandId, status: { in: statuses } },
     include: { newsItem: true },
     orderBy: { createdAt: "desc" },
   });
@@ -218,11 +221,12 @@ export async function listReviewQueue(
 }
 
 /** Contagem de rascunhos por status (badges da navegação). */
-export async function countDraftsByStatus(): Promise<
-  Record<DraftStatus, number>
-> {
+export async function countDraftsByStatus(
+  brandId: string,
+): Promise<Record<DraftStatus, number>> {
   const groups = await prisma.draft.groupBy({
     by: ["status"],
+    where: { brandId },
     _count: { _all: true },
   });
   const counts: Record<DraftStatus, number> = {
@@ -237,6 +241,8 @@ export async function countDraftsByStatus(): Promise<
 
 /** Detalhe do rascunho + dados da notícia necessários para renderizar/publicar. */
 export interface DraftDetail {
+  /** Marca do rascunho: é a dela que vale para visual, texto e memória. */
+  brandId: string;
   draft: Draft;
   source: string;
   imageUrl: string | null;
@@ -254,6 +260,7 @@ export async function getDraftDetail(id: string): Promise<DraftDetail | null> {
   });
   if (!record) return null;
   return {
+    brandId: record.brandId,
     draft: toDraft(record),
     source: record.newsItem.source,
     imageUrl: record.newsItem.imageUrl,
@@ -261,6 +268,18 @@ export async function getDraftDetail(id: string): Promise<DraftDetail | null> {
     publishedAt: record.newsItem.publishedAt,
     summary: record.newsItem.summary,
   };
+}
+
+/** Marca do rascunho (404 se ele não existe). */
+export async function getDraftBrandId(id: string): Promise<string> {
+  const row = await prisma.draft.findUnique({
+    where: { id },
+    select: { brandId: true },
+  });
+  if (!row) {
+    throw new AppError("Rascunho não encontrado.", 404, "DRAFT_NOT_FOUND");
+  }
+  return row.brandId;
 }
 
 /** Contexto para a troca manual da foto da capa (DEC-034). */
@@ -271,6 +290,7 @@ export async function getDraftImageContext(id: string) {
   });
   if (!record) return null;
   return {
+    brandId: record.brandId,
     status: record.status as string,
     newsItemId: record.newsItemId,
     url: record.newsItem.url,
@@ -336,11 +356,12 @@ export async function deleteRejectedDraftRecords(
 
 /** Decisões humanas desde `since` (cartão "Sua semana" — UI-22, via UI-12). */
 export async function countDecisionsSince(
+  brandId: string,
   since: Date,
 ): Promise<{ approved: number; rejected: number }> {
   const [approved, rejected] = await Promise.all([
-    prisma.draft.count({ where: { approvedAt: { gte: since } } }),
-    prisma.draft.count({ where: { rejectedAt: { gte: since } } }),
+    prisma.draft.count({ where: { brandId, approvedAt: { gte: since } } }),
+    prisma.draft.count({ where: { brandId, rejectedAt: { gte: since } } }),
   ]);
   return { approved, rejected };
 }
@@ -350,10 +371,12 @@ export async function countDecisionsSince(
  * antigos) é anterior ao corte — candidatos ao expurgo (UI-30).
  */
 export async function listRejectedDecidedBefore(
+  brandId: string,
   cutoff: Date,
 ): Promise<string[]> {
   const rows = await prisma.draft.findMany({
     where: {
+      brandId,
       status: "REJECTED",
       OR: [
         { rejectedAt: { lt: cutoff } },

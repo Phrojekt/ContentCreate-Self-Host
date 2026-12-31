@@ -1,28 +1,34 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
-import { AppError, toErrorResponse } from "@/lib/errors";
-import { setMemoryEntryActive } from "@/services/memory";
+import { toErrorResponse } from "@/lib/errors";
+import { memoryPatchSchema } from "@/lib/memory-rules";
+import {
+  deleteMemoryEntry,
+  indexMemoryInBackground,
+  updateMemoryEntry,
+} from "@/services/memory";
 
-const bodySchema = z.object({ active: z.boolean() });
+type Context = { params: Promise<{ id: string }> };
 
-/** Liga/desliga uma entrada de memória (UI-24). Não existe DELETE (DEC-020). */
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
+/** Edita, fixa ou liga/desliga uma entrada de memória (UI-24, DEC-047). */
+export async function PATCH(request: Request, context: Context) {
   try {
     const { id } = await context.params;
-    const { active } = bodySchema.parse(await request.json());
-    const found = await setMemoryEntryActive(id, active);
-    if (!found) {
-      throw new AppError(
-        "Entrada de memória não encontrada.",
-        404,
-        "MEMORY_NOT_FOUND",
-      );
-    }
-    return NextResponse.json({ ok: true, active });
+    const patch = memoryPatchSchema.parse(await request.json());
+    const { contentChanged } = await updateMemoryEntry(id, patch);
+    if (contentChanged) indexMemoryInBackground();
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
+
+/** Exclui a pedido do dono (DEC-047 revê a DEC-020: só a esteira nunca apaga). */
+export async function DELETE(_request: Request, context: Context) {
+  try {
+    const { id } = await context.params;
+    await deleteMemoryEntry(id);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     return toErrorResponse(error);
   }

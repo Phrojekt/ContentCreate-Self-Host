@@ -23,6 +23,7 @@ import type { DraftStatus } from "@/types";
 
 function detail(status: DraftStatus = "PENDING"): DraftDetail {
   return {
+    brandId: "default",
     draft: {
       id: "d1",
       status,
@@ -229,10 +230,11 @@ describe("UI-30 — expurgo automático", () => {
     ]);
     vi.mocked(deleteRejectedDraftRecords).mockResolvedValue(2);
 
-    const n = await purgeExpiredRejected(now, 30);
+    const n = await purgeExpiredRejected("default", now, 30);
 
     expect(n).toBe(2);
     expect(listRejectedDecidedBefore).toHaveBeenCalledWith(
+      "default",
       new Date("2026-10-19T12:00:00Z"),
     );
     expect(deleteRejectedDraftRecords).toHaveBeenCalledWith([
@@ -243,7 +245,7 @@ describe("UI-30 — expurgo automático", () => {
 
   it("nada vencido → não chama a exclusão", async () => {
     vi.mocked(listRejectedDecidedBefore).mockResolvedValue([]);
-    expect(await purgeExpiredRejected(new Date(), 30)).toBe(0);
+    expect(await purgeExpiredRejected("default", new Date(), 30)).toBe(0);
     expect(deleteRejectedDraftRecords).not.toHaveBeenCalled();
   });
 });

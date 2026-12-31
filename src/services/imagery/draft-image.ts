@@ -5,11 +5,14 @@
 // não oferece nem permite o uso de imagem de terceiros (direito de imagem).
 // A regra vale no servidor, não só na tela.
 
+import { isOwnOrigin } from "@/lib/cover-image";
 import { AppError } from "@/lib/errors";
 import type { ImageSelection, NewsItem, PostImageChoice } from "@/types";
 import { isGeneratedUrl } from "./generated-store";
+import { processUpload } from "./upload-image";
 
 export interface DraftImageContext {
+  brandId: string;
   status: string;
   newsItemId: string;
   url: string;
@@ -30,7 +33,11 @@ export interface DraftImageDeps {
     imageMeta: unknown,
   ) => Promise<void>;
   /** Busca imagem própria (banco ou IA). Ausente → sem "buscar nova". */
-  generate?: (item: NewsItem, mode: ImageMode) => Promise<ImageSelection>;
+  generate?: (
+    item: NewsItem,
+    mode: ImageMode,
+    brandId: string,
+  ) => Promise<ImageSelection>;
   /** Modo usado quando o pedido não diz qual (segue `IMAGE_SOURCE`). */
   defaultMode?: ImageMode;
   now?: () => Date;
@@ -41,12 +48,10 @@ export interface DraftImageOptions {
   options: (PostImageChoice & { current: boolean })[];
 }
 
-/** Imagem própria: foto de banco licenciada ou ilustração gerada, guardada aqui. */
+/** Imagem própria (banco licenciado, gerada ou enviada) e guardada aqui. */
 export function isOwnImage(c: { origin?: unknown; url?: unknown }): boolean {
   return (
-    (c.origin === "stock" || c.origin === "generated") &&
-    typeof c.url === "string" &&
-    isGeneratedUrl(c.url)
+    isOwnOrigin(c.origin) && typeof c.url === "string" && isGeneratedUrl(c.url)
   );
 }
 
@@ -268,6 +273,7 @@ export async function regenerateDraftImage(
       publishedAt: ctx.publishedAt,
     },
     mode,
+    ctx.brandId,
   );
 
   const { chosen: oldCover, gallery: oldGallery } = ownChoicesOf(ctx.imageMeta);
@@ -293,8 +299,30 @@ export async function regenerateDraftImage(
     );
   }
 
+  return addToDraft(ctx, added, deps, {
+    target: request.target ?? "cover",
+    rejected: selection.rejected.slice(0, 10),
+  });
+}
+
+/**
+ * Soma imagens próprias ao rascunho (nunca apaga as anteriores). A primeira
+ * vira a capa, salvo com alvo `gallery` e capa própria já definida.
+ */
+async function addToDraft(
+  ctx: DraftImageContext,
+  added: PostImageChoice[],
+  deps: DraftImageDeps,
+  opts: {
+    target: "cover" | "gallery";
+    rejected?: { url: string; reason: string }[];
+    /** Escolha humana explícita: o backfill não troca a capa. */
+    manual?: boolean;
+  },
+): Promise<NewImageResult> {
+  const { chosen: oldCover, gallery: oldGallery } = ownChoicesOf(ctx.imageMeta);
   const coverIsOwn = oldCover !== null && ctx.imageUrl === oldCover.url;
-  const toCover = request.target !== "gallery" || !coverIsOwn;
+  const toCover = opts.target !== "gallery" || !coverIsOwn;
   const cover = toCover ? added[0]! : oldCover;
   const gallery = [
     ...(toCover && oldCover ? [oldCover] : []),
@@ -309,10 +337,29 @@ export async function regenerateDraftImage(
   await deps.save(ctx.newsItemId, cover.url, {
     checkedAt: now.toISOString(),
     chosen: cover,
-    rejected: selection.rejected.slice(0, 10),
-    ...(toCover ? {} : { manual: true }),
+    rejected: opts.rejected ?? [],
+    ...(toCover && !opts.manual ? {} : { manual: true }),
     gallery,
     ...(supportOff ? { supportOff: true } : {}),
   });
   return { chosen: cover, added };
+}
+
+/** Soma uma foto enviada pelo dono (DEC-047), já validada e regravada. */
+export async function uploadDraftImage(
+  draftId: string,
+  bytes: Uint8Array,
+  deps: DraftImageDeps,
+  target: "cover" | "gallery" = "cover",
+  process: (bytes: Uint8Array) => Promise<PostImageChoice> = processUpload,
+): Promise<NewImageResult> {
+  const ctx = await loadEditable(draftId, deps);
+  const image = await process(bytes);
+  const { chosen, gallery } = ownChoicesOf(ctx.imageMeta);
+  // Mesmo arquivo de novo (o nome é o hash): só reposiciona, sem duplicar.
+  if ([chosen, ...gallery].some((c) => c?.url === image.url)) {
+    if (target === "cover") await setDraftImage(draftId, image.url, deps);
+    return { chosen: target === "cover" ? image : chosen, added: [image] };
+  }
+  return addToDraft(ctx, [image], deps, { target, manual: true });
 }

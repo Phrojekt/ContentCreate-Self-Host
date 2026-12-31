@@ -2,8 +2,10 @@
 import { DEFAULT_OUTPUT_DIR } from "@/constants/publishing";
 import { env } from "@/lib/env";
 import { SatoriRenderer } from "@/services/rendering";
-import { themesFromSettings } from "@/lib/settings-schema";
-import { getEffectiveSettings } from "@/services/settings/settings-store";
+import {
+  themesFromSettings,
+  type AppSettingsData,
+} from "@/lib/settings-schema";
 import type {
   PostRenderer,
   Publisher,
@@ -68,7 +70,9 @@ export function buildDefaultRenderer(
   return new SatoriRenderer(themes ? { themes } : {});
 }
 
-/** Renderer com as cores e a marca salvas na UI (DEC-027). */
-export async function buildRendererFromSettings(): Promise<PostRenderer> {
-  return buildDefaultRenderer(themesFromSettings(await getEffectiveSettings()));
+/** Renderer com as cores e o nome da marca dona do post (DEC-027/DEC-048). */
+export function buildRendererFromSettings(
+  settings: AppSettingsData,
+): PostRenderer {
+  return buildDefaultRenderer(themesFromSettings(settings));
 }
