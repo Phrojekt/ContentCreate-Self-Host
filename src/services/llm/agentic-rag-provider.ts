@@ -8,6 +8,7 @@ import type { RecalledMemory } from "@/services/memory";
 import { selectVariant } from "@/services/rendering/theme-selector";
 import { classifyCategory, type CategoriesConfig } from "@/lib/categories";
 import type { NewsItem } from "@/types";
+import { stripUnsupportedAttributions } from "./attribution-check";
 import { computeContentTarget } from "./content-target";
 import type { LlmOutput, LlmProvider } from "./llm-provider";
 import { canComplete, repairLanguage } from "./language-repair";
@@ -112,6 +113,11 @@ export class AgenticRagProvider implements LlmProvider {
 
   async summarize(item: NewsItem): Promise<LlmOutput> {
     const sourceText = item.content ?? item.summary;
+    const readText = [
+      item.title,
+      sourceText,
+      ...(item.corroboratingSources ?? []).map((s) => JSON.stringify(s)),
+    ].join("\n");
     const target = computeContentTarget(sourceText.length);
     const handle = this.handle;
     // Referência temporal (DEC-032): hoje e a data da notícia — anos fora disso
@@ -183,7 +189,14 @@ export class AgenticRagProvider implements LlmProvider {
           output = fixed.output;
         }
       }
-      let score = scoreOutput(output, target, handle, sourceText, yearContext);
+      let score = scoreOutput(
+        output,
+        target,
+        handle,
+        sourceText,
+        yearContext,
+        readText,
+      );
 
       // R0 (DEC-031): inglês vazando → traduz só os campos afetados com o
       // mesmo modelo, em vez de gastar uma geração inteira (que repete o erro
@@ -196,7 +209,14 @@ export class AgenticRagProvider implements LlmProvider {
             "Agentic RAG: inglês traduzido pelo reparo de idioma",
           );
           output = fixed.output;
-          score = scoreOutput(output, target, handle, sourceText, yearContext);
+          score = scoreOutput(
+            output,
+            target,
+            handle,
+            sourceText,
+            yearContext,
+            readText,
+          );
         }
       }
 
@@ -242,7 +262,18 @@ export class AgenticRagProvider implements LlmProvider {
       },
       `Agentic RAG: esgotadas ${this.maxAttempts} tentativas — usando melhor resultado (${best!.score.total}/100)`,
     );
-    return withQuality(best!.output, best!.score, this.maxAttempts);
+    // Fala inventada não vai para a fila, mesmo na melhor tentativa: sai o
+    // trecho e a nota é refeita sobre o que sobrou.
+    const output = stripUnsupportedAttributions(best!.output, readText);
+    const score = scoreOutput(
+      output,
+      target,
+      handle,
+      sourceText,
+      yearContext,
+      readText,
+    );
+    return withQuality(output, score, this.maxAttempts);
   }
 
   private categoryOf(title: string, text: string): string {

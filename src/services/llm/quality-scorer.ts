@@ -9,6 +9,7 @@ import { clarityIssues } from "./clarity-check";
 import { englishLeak, type LeakKind } from "./language-check";
 import { copyOverlapRatio } from "./originality-check";
 import { unsupportedYears, type YearContext } from "./year-check";
+import { unsupportedAttributions } from "./attribution-check";
 import { quantityMismatches } from "./fact-check";
 import { repeatedSlidePairs } from "./repetition-check";
 import {
@@ -208,6 +209,8 @@ export function scoreOutput(
   sourceText?: string,
   /** Referência temporal para o guarda de anos (hoje e data da notícia). */
   yearContext?: YearContext,
+  /** Tudo que o modelo leu (título e fontes correlatas), para as citações. */
+  attributionSource: string | undefined = sourceText,
 ): ScoreResult {
   const violations: string[] = [];
   const slides = output.slides ?? [];
@@ -507,6 +510,18 @@ export function scoreOutput(
           .join(
             "; ",
           )} — copie a quantidade e a unidade exatamente como estão no texto`,
+      );
+    }
+  }
+
+  // Declaração sem lastro (R1): conta no mesmo item dos números e das citações.
+  if (attributionSource) {
+    const invented = unsupportedAttributions(output, attributionSource);
+    if (invented.length > 0) {
+      factGuard = 0;
+      hardCap = Math.min(hardCap, 50);
+      violations.push(
+        `Atribuição inventada (R1): ${invented.join("; ")} — a matéria não cita essa pessoa; não atribua fala a quem não está no texto`,
       );
     }
   }
