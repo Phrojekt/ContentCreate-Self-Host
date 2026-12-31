@@ -170,6 +170,18 @@ describe("buscas do banco", () => {
 
   it("reserva por palavra-chave do título", () => {
     expect(fallbackQueries(ITEM, 2)[0]).toBe("computer chip closeup");
+    // Pedaço de palavra não conta: "cargo" e "autônomo" não são carro.
+    const jobs = {
+      ...ITEM,
+      title: "Economista desiste de cargo; carteira de autônomos cresce",
+      summary: "",
+    };
+    expect(fallbackQueries(jobs, 2, ["newspaper on table"])).toEqual([
+      "newspaper on table",
+    ]);
+    expect(
+      fallbackQueries({ ...jobs, title: "Venda de carros sobe" }, 2)[0],
+    ).toBe("car dashboard technology");
   });
 });
 

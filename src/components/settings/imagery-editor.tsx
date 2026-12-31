@@ -68,8 +68,9 @@ export function ImageryEditor({
         </button>
       </div>
       <p className="m-0 mb-4 max-w-[720px] text-[13px] leading-normal text-muted">
-        Usadas só quando nenhuma imagem combina com a notícia. Escreva em
-        inglês: os bancos de foto e o gerador entendem melhor.
+        Usadas quando a IA não consegue sugerir uma imagem para a notícia. Fotos
+        ainda passam pela conferência, então o post pode ficar sem foto. Escreva
+        em inglês: os bancos de foto e o gerador entendem melhor.
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-1.5">
